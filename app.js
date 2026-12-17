@@ -873,6 +873,77 @@
     return `${naverBtnPrimary}${taxiBtnSecondary}${doneBtn}`;
   }
 
+  const KO_TO_EN = {
+    '제주국제공항': 'Jeju Intl Airport (CJU)',
+    '엘린호텔': 'Hotel Elin',
+    '웨이브리스': 'Waveless Cafe',
+    '이호테우해수욕장': 'Iho Tewoo Beach',
+    '도두해수파크': 'Dodu Haesupark',
+    '누웨마루거리': 'Nuwemaru St (Baojian Rd)',
+    '담김밥': 'Dam Kimbap',
+    '제주버스터미널': 'Jeju Bus Terminal',
+    '성산항': 'Seongsan Port',
+    '성산항 여객터미널': 'Seongsan Ferry Terminal',
+    '우도 천진항': 'Udo Cheonjin Port',
+    '성산일출봉': 'Seongsan Ilchulbong',
+    '성산일출봉입구[동]': 'Seongsan Ilchulbong Entrance [East]',
+    '영락마을회관국수 연동본점': 'Yeongnak Village Noodles',
+    '무정해장국': 'Mujeong Haejangguk',
+    '제주민속오일장': 'Jeju Folk 5-Day Market',
+    '제주민속오일장[북]': 'Jeju Folk 5-Day Market [North]',
+    '한담동': 'Handam-dong (Aewol)',
+    '한담해안산책로': 'Handam Coastal Walk',
+    '곽지해수욕장': 'Gwakji Beach',
+    '협재해수욕장': 'Hyeopjae Beach',
+    '협재해수욕장[동]': 'Hyeopjae Beach [East]',
+    '제주 썬호텔[북]': 'Jeju Sun Hotel [North]',
+    '샛기정공원': 'Saetgijeong Park',
+    '호텔연': 'Hotel Yeon',
+    '제주산방산탄산온천': 'Sanbangsan Carbonate Hot Springs',
+    '이중섭거주지': 'Lee Jung-seop Residence',
+    '서귀포매일올레시장': 'Seogwipo Maeil Olle Market',
+    '솔동산고기국수': 'Soldongsan Pork Noodles',
+    '1100고지휴게소': '1100 Highland Rest Area',
+    '1100도로입구': '1100 Road Entrance (Jungmun)',
+    '중문환승정류장(중문우체국)': 'Jungmun Transfer Stop (Post Office)',
+    '서귀포등기소': 'Seogwipo Registry Office',
+    '정방폭포': 'Jeongbang Waterfall',
+    '외돌개': 'Oedolgae Rock',
+    '샛기정공원[북]': 'Saetgijeong Park [North]',
+    '제주시 연동 방면': 'To Yeon-dong (Jeju City)',
+    '도두·이호 해안도로 방면': 'To Dodu / Iho Coast',
+    '도두해수파크 방면': 'To Dodu Haesupark',
+    '누웨마루거리 (바오젠거리)': 'Nuwemaru St (Baojian Rd)',
+    '제주버스터미널 방면': 'To Jeju Bus Terminal',
+    '성산항 방면': 'To Seongsan Port',
+    '검멀레(黑沙滩) → 하고수동(午餐) → 서빈백사(白沙滩)': 'Geommeolle → Hagosudong → Seobin Baeksa',
+    '성산일출봉 방면': 'To Seongsan Ilchulbong',
+    '제주민속오일장 정류장 (한림 방면)': 'Jeju 5-Day Market Stop (To Hallim)',
+    '한림 / 고산 방면': 'To Hallim / Gosan (West)',
+    '한담동 → 곽지해수욕장': 'Handam-dong → Gwakji Beach',
+    '협재·고산 방면': 'To Hyeopjae / Gosan',
+    '제주시 / 오일시장 방면': 'To Jeju City / 5-Day Market',
+    '서귀포칼호텔 방면': 'To Seogwipo KAL Hotel (South)',
+    '온라인 면세점 주문': 'Online Duty-Free Checkout',
+    '제주산방산탄산온천 방면': 'To Sanbangsan Hot Springs',
+    '서귀포 호텔연 방면': 'To Hotel Yeon (Seogwipo)',
+    '이중섭거주지 → 안거리밖거리 → 서귀포매일올레시장': 'Lee Jung-seop → Dinner → Olle Market',
+    '1100도로 CCTV / 통제 확인': 'Check 1100 Road CCTV & Snow Control',
+    '1100도로 → 1100고지 휴게소': 'Via 1100 Rd → 1100 Highland',
+    '중문 / 1100도로입구 방면': 'To Jungmun / 1100 Rd Entrance',
+    '서귀포등기소 방면': 'To Seogwipo Registry Office',
+    '정방폭포 → 외돌개 (올레 7코스)': 'Jeongbang → Oedolgae (Olle 7)',
+    '샛기정공원 북측 정류장 (공항 방면)': 'Saetgijeong Park North Stop (To Airport)',
+    '제주국제공항 방면': 'To Jeju Intl Airport (CJU)'
+  };
+
+  function formatKoWithEn(ko) {
+    if (!ko) return '';
+    const en = KO_TO_EN[ko];
+    if (!en || state.hideEn) return escapeHtml(ko);
+    return `${escapeHtml(ko)} <span class="en-sub">· ${escapeHtml(en)}</span>`;
+  }
+
   function renderLegSubtabs(leg) {
     const openTab = state.openSubtabByLeg[leg.id] || null;
     const hasDining = Array.isArray(leg.dining) && leg.dining.length > 0;
@@ -1090,7 +1161,7 @@
                 <div class="tl-stop is-start">
                   <div class="tl-stop-text">
                     <div class="zh clamp2">${escapeHtml(startZh)}</div>
-                    <div class="ko" lang="ko">${escapeHtml(leg.boarding.koName)}</div>
+                    <div class="ko" lang="ko">${formatKoWithEn(leg.boarding.koName)}</div>
                     <div class="gps-dist-hint" data-gps-dist="${escapeHtml(leg.id)}"></div>
                   </div>
                   <button
@@ -1104,7 +1175,7 @@
                 <div class="ride">
                   <span class="plate ${isTextPlate ? 'is-text' : ''}">${escapeHtml(plate)}</span>
                   <div class="rd">
-                    <b class="rd-dir" lang="ko">${escapeHtml(leg.transit.directionKo)}</b>
+                    <b class="rd-dir" lang="ko">${formatKoWithEn(leg.transit.directionKo)}</b>
                     <span class="rd-dur clamp1">${escapeHtml(leg.alighting.duration)}</span>
                   </div>
                 </div>
@@ -1113,7 +1184,7 @@
                 <div class="tl-stop is-end">
                   <div class="tl-stop-text">
                     <div class="zh clamp2">${escapeHtml(endZh)}</div>
-                    <div class="ko" lang="ko">${escapeHtml(leg.alighting.koName)}</div>
+                    <div class="ko" lang="ko">${formatKoWithEn(leg.alighting.koName)}</div>
                   </div>
                   <button
                     type="button"
