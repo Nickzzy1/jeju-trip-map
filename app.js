@@ -1127,6 +1127,131 @@
     window.addEventListener('resize', () => {
       if (map) map.invalidateSize();
     });
+
+    // Live GPS user location button
+    const locateBtn = document.getElementById('btn-locate-me');
+    if (locateBtn) {
+      locateBtn.addEventListener('click', handleLocateMe);
+    }
+  }
+
+  /* ========================================================================
+     Live GPS User Location (Blue Dot + Accuracy Circle + Distance to Stop)
+     ======================================================================== */
+
+  let userLocWatchId = null;
+  let userLocMarker = null;
+  let userLocCircle = null;
+  let lastUserLatLng = null;
+
+  function haversineMeters(lat1, lng1, lat2, lng2) {
+    const R = 6371000;
+    const toRad = (d) => (d * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function formatDist(meters) {
+    if (meters < 1000) return `${Math.round(meters)}m`;
+    return `${(meters / 1000).toFixed(1)}km`;
+  }
+
+  function buildDistanceHint(lat, lng) {
+    const day = getActiveDay();
+    const leg = day && day.legs && day.legs.find((l) => l.id === state.activeLegId);
+    if (leg && leg.boarding && typeof leg.boarding.lat === 'number' && typeof leg.boarding.lng === 'number') {
+      const dist = haversineMeters(lat, lng, leg.boarding.lat, leg.boarding.lng);
+      return ` · 距当前上车点约 ${formatDist(dist)}`;
+    }
+    return '';
+  }
+
+  function updateUserLocationOnMap(lat, lng, accuracy, shouldFly) {
+    lastUserLatLng = [lat, lng];
+    const icon = L.divIcon({
+      className: 'user-loc-wrapper',
+      html: '<div class="user-loc-pulse"></div><div class="user-loc-dot"></div>',
+      iconSize: [22, 22],
+      iconAnchor: [11, 11]
+    });
+
+    if (!userLocMarker) {
+      userLocMarker = L.marker([lat, lng], { icon, zIndexOffset: 2000 }).addTo(map);
+      userLocMarker.bindTooltip('我的实时位置', { direction: 'top', offset: [0, -10] });
+    } else {
+      userLocMarker.setLatLng([lat, lng]);
+    }
+
+    const radius = Math.min(Math.max(accuracy || 30, 15), 400);
+    if (!userLocCircle) {
+      userLocCircle = L.circle([lat, lng], {
+        radius,
+        color: '#2563EB',
+        weight: 1.5,
+        opacity: 0.45,
+        fillColor: '#3B82F6',
+        fillOpacity: 0.14,
+        interactive: false
+      }).addTo(map);
+    } else {
+      userLocCircle.setLatLng([lat, lng]);
+      userLocCircle.setRadius(radius);
+    }
+
+    const btn = document.getElementById('btn-locate-me');
+    const lbl = document.getElementById('locate-me-label');
+    if (btn) btn.classList.add('loc-active');
+    if (lbl) lbl.textContent = '实时定位中';
+
+    if (shouldFly && map) {
+      const targetZoom = Math.max(map.getZoom(), 15);
+      map.flyTo([lat, lng], targetZoom, { duration: 0.7 });
+      showToast(`已定位${buildDistanceHint(lat, lng)}`);
+    }
+  }
+
+  function handleLocateMe() {
+    if (!navigator.geolocation) {
+      showToast('当前浏览器不支持 GPS 定位');
+      return;
+    }
+
+    if (userLocWatchId !== null && lastUserLatLng) {
+      const [lat, lng] = lastUserLatLng;
+      map.flyTo([lat, lng], Math.max(map.getZoom(), 15), { duration: 0.6 });
+      showToast(`已回到我的位置${buildDistanceHint(lat, lng)}`);
+      return;
+    }
+
+    showToast('正在获取实时 GPS 位置...');
+    let firstFix = true;
+    userLocWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        updateUserLocationOnMap(latitude, longitude, accuracy, firstFix);
+        firstFix = false;
+      },
+      (err) => {
+        if (userLocWatchId !== null) {
+          navigator.geolocation.clearWatch(userLocWatchId);
+          userLocWatchId = null;
+        }
+        const btn = document.getElementById('btn-locate-me');
+        const lbl = document.getElementById('locate-me-label');
+        if (btn) btn.classList.remove('loc-active');
+        if (lbl) lbl.textContent = '我的位置';
+        if (err && err.code === 1) {
+          showToast('定位权限被拒绝：请在手机浏览器设置中允许定位');
+        } else {
+          showToast('暂时无法获取定位，请检查 GPS 或室外信号');
+        }
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
   }
 
   /* ========================================================================

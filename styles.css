@@ -1750,3 +1750,53 @@ html, body {
     bottom: 82px;
   }
 }
+
+/* ==========================================================================
+   Live GPS User Location Pill & Pulsing Blue Dot
+   ========================================================================== */
+.map-tools-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#btn-locate-me.loc-active {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #1d4ed8;
+}
+
+#btn-locate-me.loc-active svg {
+  stroke: #ffffff;
+}
+
+.user-loc-wrapper {
+  position: relative;
+  width: 22px;
+  height: 22px;
+}
+
+.user-loc-dot {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #2563eb;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.55);
+}
+
+.user-loc-pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(37, 99, 235, 0.35);
+  animation: userLocPulse 2s ease-out infinite;
+}
+
+@keyframes userLocPulse {
+  0% { transform: scale(0.8); opacity: 0.85; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
