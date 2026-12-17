@@ -1,0 +1,1752 @@
+/* ==========================================================================
+   Jeju 6-Day Transit Execution Map — Basalt / Amber / Ocean Transit Atlas
+   ========================================================================== */
+
+:root {
+  --ink-primary: #181B20;
+  --ink-secondary: #4B5563;
+  --ink-muted: #6B7280;
+  --surface-bg: #F5F5F3;
+  --surface-card: #FFFFFF;
+  --surface-subtle: #F9FAFB;
+  --border-light: #E4E6EB;
+  --border-strong: #CBD0D8;
+
+  /* Jeju Transit Brand Colors */
+  --amber: #D97706;
+  --amber-soft: #FEF3C7;
+  --ocean: #0284C7;
+  --ocean-soft: #E0F2FE;
+  --teal: #0D9488;
+  --crimson: #DC2626;
+  --crimson-soft: #FEF2F2;
+  --moss: #15803D;
+  --indigo: #4F46E5;
+  --slate: #475569;
+
+  --naver-green: #03C75A;
+  --naver-green-dark: #029E48;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-float: 0 2px 10px rgba(24, 27, 32, 0.10), 0 0 0 1px rgba(24, 27, 32, 0.06);
+
+  --sidebar-width: 440px;
+  --font-sans: 'Noto Sans SC', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Apple SD Gothic Neo', sans-serif;
+  --font-kr: 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  color: var(--ink-primary);
+  background: var(--surface-bg);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ==========================================================================
+   App Shell: Desktop Split vs Mobile Full-Map + Bottom Sheet
+   ========================================================================== */
+
+.app-shell {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.map-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.map-canvas {
+  width: 100%;
+  height: 100%;
+  background: #E8EEF2;
+}
+
+/* Soften standard OSM tiles into a calm light transit-atlas basemap */
+.jeju-light-tiles {
+  filter: saturate(0.75) brightness(1.04) contrast(0.95);
+}
+
+/* Desktop left execution panel */
+.execution-panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--sidebar-width);
+  z-index: 500;
+  background: var(--surface-bg);
+  border-right: 1px solid var(--border-light);
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.execution-panel.sidebar-collapsed {
+  transform: translateX(calc(-1 * var(--sidebar-width) - 8px));
+}
+
+/* Desktop Header */
+.panel-desktop-header {
+  background: var(--surface-card);
+  border-bottom: 1px solid var(--border-light);
+  padding: 14px 16px 10px;
+  flex-shrink: 0;
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.brand-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink-primary);
+}
+
+.brand-sub {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.brand-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.progress-pill {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface-bg);
+  border: 1px solid var(--border-light);
+  color: var(--ink-secondary);
+}
+
+.icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-light);
+  background: var(--surface-card);
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.icon-btn:hover {
+  background: var(--surface-bg);
+  color: var(--ink-primary);
+}
+
+/* Day 1-6 Tabs */
+.day-tabs-strip {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+}
+
+.day-tab {
+  appearance: none;
+  border: 1px solid var(--border-light);
+  background: var(--surface-subtle);
+  border-radius: var(--radius-sm);
+  padding: 6px 4px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: var(--ink-secondary);
+  transition: all 0.15s ease;
+  position: relative;
+}
+
+.day-tab:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-card);
+}
+
+.day-tab.active {
+  background: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: #FFFFFF;
+}
+
+.day-tab-num {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.day-tab-date {
+  font-size: 10.5px;
+  opacity: 0.85;
+  line-height: 1.1;
+}
+
+.day-tab-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+.dot-best { background: #16A34A; }
+.dot-good { background: #0284C7; }
+.dot-warn { background: #D97706; }
+.dot-rain { background: #DC2626; }
+
+/* Scrollable body */
+.panel-scroll-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px 28px;
+}
+
+/* Day Overview Card */
+.day-overview {
+  background: var(--surface-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.day-overview-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.day-overview-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink-primary);
+}
+
+.day-base-tag {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--surface-bg);
+  border: 1px solid var(--border-light);
+  color: var(--ink-secondary);
+}
+
+.weather-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.weather-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-light);
+  color: var(--ink-secondary);
+}
+
+.weather-chip.weather-best {
+  background: #F0FDF4;
+  border-color: #BBF7D0;
+  color: #166534;
+}
+
+.weather-chip.weather-rain {
+  background: #FEF2F2;
+  border-color: #FECACA;
+  color: #991B1B;
+}
+
+.weather-chip.weather-warn {
+  background: #FFFBEB;
+  border-color: #FDE68A;
+  color: #92400E;
+}
+
+.day-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.progress-track {
+  flex: 1;
+  height: 6px;
+  background: var(--border-light);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--amber);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.progress-text {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.btn-next-step {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-card);
+  color: var(--ink-primary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-next-step:hover {
+  background: var(--ink-primary);
+  color: #FFFFFF;
+  border-color: var(--ink-primary);
+}
+
+/* Day-level Gate Alert */
+.day-alerts-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.gate-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 1.48;
+  font-weight: 500;
+  border-left: 3px solid transparent;
+}
+
+.gate-banner.level-critical {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  border-left: 3px solid var(--crimson);
+  color: #991B1B;
+}
+
+.gate-banner.level-warn {
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-left: 3px solid var(--amber);
+  color: #92400E;
+}
+
+.gate-banner.level-info {
+  background: #F0F9FF;
+  border: 1px solid #BAE6FD;
+  border-left: 3px solid var(--ocean);
+  color: #075985;
+}
+
+.gate-icon {
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* ==========================================================================
+   Transit Leg Cards (First-Class Citizens)
+   ========================================================================== */
+
+.legs-container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.leg-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-light);
+  border-left: 4px solid var(--mode-color, var(--slate));
+  border-radius: var(--radius-md);
+  padding: 12px 13px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  position: relative;
+}
+
+.leg-card:hover {
+  border-color: var(--border-strong);
+  border-left-color: var(--mode-color, var(--slate));
+}
+
+.leg-card.is-active {
+  border-color: var(--mode-color, var(--ink-primary));
+  border-left-width: 5px;
+  box-shadow: 0 0 0 2px rgba(24, 27, 32, 0.08);
+  background: #FFFFFF;
+}
+
+.leg-card.is-done {
+  opacity: 0.72;
+  background: #FAFAFA;
+}
+
+.leg-card.is-done .leg-title {
+  text-decoration: line-through;
+  color: var(--ink-muted);
+}
+
+/* Leg Header */
+.leg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.leg-meta-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.leg-step-num {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: var(--mode-color, var(--ink-primary));
+  color: #FFFFFF;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.leg-time {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.mode-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  line-height: 1.25;
+}
+
+.option-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--surface-bg);
+  border: 1px solid var(--border-strong);
+  color: var(--ink-secondary);
+}
+
+/* Done Checkbox */
+.done-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 2px 4px;
+  border-radius: 4px;
+  user-select: none;
+}
+
+.done-toggle:hover {
+  background: var(--surface-bg);
+  color: var(--ink-primary);
+}
+
+.done-toggle input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--moss);
+  cursor: pointer;
+  margin: 0;
+}
+
+.leg-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.38;
+  color: var(--ink-primary);
+}
+
+/* Leg-level Gate Alert */
+.leg-gate-alert {
+  margin-bottom: 9px;
+}
+
+/* 6-Field Structured Execution Spec */
+.leg-spec-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+  margin-bottom: 9px;
+}
+
+.spec-row {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 8px;
+  align-items: start;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.spec-row + .spec-row {
+  padding-top: 7px;
+  border-top: 1px dashed var(--border-light);
+}
+
+.spec-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  padding-top: 2px;
+  letter-spacing: 0.02em;
+}
+
+.spec-value {
+  min-width: 0;
+}
+
+.stop-main-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.stop-zh {
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.ko-chip {
+  font-family: var(--font-kr);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  background: #FFFFFF;
+  border: 1px solid var(--border-strong);
+  padding: 1px 6px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-copy-ko {
+  appearance: none;
+  border: none;
+  background: var(--surface-bg);
+  color: var(--ink-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  border: 1px solid var(--border-light);
+  transition: all 0.12s;
+}
+
+.btn-copy-ko:hover {
+  background: var(--ink-primary);
+  color: #FFFFFF;
+  border-color: var(--ink-primary);
+}
+
+.spec-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.direction-ko-highlight {
+  font-family: var(--font-kr);
+  font-weight: 700;
+  color: var(--ink-primary);
+  background: #FEF3C7;
+  padding: 0 4px;
+  border-radius: 3px;
+}
+
+.fare-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.fare-pill {
+  background: #FFFFFF;
+  border: 1px solid var(--border-light);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+/* Action Bar: Naver Map + Google Maps + Taxi Card */
+.leg-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.1fr;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.action-btn {
+  appearance: none;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 33px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: filter 0.15s, transform 0.1s;
+  white-space: nowrap;
+}
+
+.action-btn:active {
+  transform: scale(0.98);
+}
+
+.btn-naver {
+  background: #ECFDF3;
+  color: #027A37;
+  border-color: #A7F3D0;
+}
+
+.btn-naver:hover {
+  background: #D1FAE5;
+}
+
+.btn-google {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border-color: #BFDBFE;
+}
+
+.btn-google:hover {
+  background: #DBEAFE;
+}
+
+.btn-taxi-card {
+  background: var(--ink-primary);
+  color: #FFFFFF;
+  border-color: var(--ink-primary);
+}
+
+.btn-taxi-card:hover {
+  background: #2D323B;
+}
+
+/* Plan B Taxi & Practical Notes */
+.planb-strip {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  background: #F8FAFC;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 6px 9px;
+  line-height: 1.45;
+}
+
+.planb-strip strong {
+  color: var(--ink-primary);
+}
+
+.leg-note {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+/* ==========================================================================
+   Collapsible Dining & Private Guide Drawers (Collapsed by Default)
+   ========================================================================== */
+
+.leg-drawers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.leg-drawer {
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.leg-drawer.drawer-dining {
+  border-color: #FDE68A;
+  background: #FFFDF7;
+}
+
+.leg-drawer.drawer-guide {
+  border-color: #BAE6FD;
+  background: #F8FCFF;
+}
+
+.leg-drawer > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.leg-drawer > summary::-webkit-details-marker {
+  display: none;
+}
+
+.drawer-summary-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.drawer-chevron {
+  font-size: 10px;
+  color: var(--ink-muted);
+  transition: transform 0.18s ease;
+  flex-shrink: 0;
+}
+
+.leg-drawer[open] > summary .drawer-chevron {
+  transform: rotate(180deg);
+}
+
+.leg-drawer[open] > summary {
+  border-bottom: 1px dashed var(--border-light);
+}
+
+.drawer-body {
+  padding: 9px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+/* Dining Item */
+.dining-item {
+  background: #FFFFFF;
+  border: 1px solid #F3E8C8;
+  border-radius: 6px;
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dining-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dining-meal-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #92400E;
+  background: #FEF3C7;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.dining-hours {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+
+.dining-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.dining-order-box {
+  background: #181B20;
+  color: #FFFFFF;
+  border-radius: 6px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dining-order-ko {
+  font-family: var(--font-kr);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #FDE68A;
+}
+
+.dining-order-zh {
+  font-size: 11px;
+  color: #D1D5DB;
+}
+
+.dining-how {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.dining-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.btn-order-card {
+  flex: 1;
+  appearance: none;
+  border: 1px solid var(--amber);
+  background: var(--amber);
+  color: #FFFFFF;
+  border-radius: 5px;
+  height: 29px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.btn-order-card:hover {
+  filter: brightness(0.95);
+}
+
+.btn-copy-order {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: #FFFFFF;
+  color: var(--ink-primary);
+  border-radius: 5px;
+  height: 29px;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-copy-order:hover {
+  background: var(--surface-bg);
+}
+
+/* Private Guide 3-part Commentary */
+.guide-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.guide-row {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+.guide-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #075985;
+  background: #E0F2FE;
+  border-radius: 4px;
+  padding: 2px 5px;
+  text-align: center;
+  align-self: start;
+  margin-top: 1px;
+}
+
+/* Emergency & Unverified Reminders inside Tools Popover */
+.emergency-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.emergency-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 7px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: 5px;
+}
+
+.emergency-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.emergency-tel {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ocean);
+  text-decoration: none;
+}
+
+.emergency-tel:hover {
+  text-decoration: underline;
+}
+
+.emergency-note {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+
+.unverified-list {
+  margin: 0;
+  padding-left: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+
+/* Order Card mode Universal Phrases Box */
+.taxi-phrases-box {
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.taxi-phrases-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #9CA3AF;
+  letter-spacing: 0.04em;
+}
+
+.taxi-phrases-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.phrase-pill {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.phrase-pill-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #FBBF24;
+}
+
+.phrase-pill-ko {
+  font-family: var(--font-kr);
+  font-size: 12px;
+  font-weight: 700;
+  color: #FFFFFF;
+  line-height: 1.3;
+  word-break: keep-all;
+}
+
+.taxi-dest-ko.is-order-mode {
+  font-size: clamp(1.65rem, 6vw, 2.8rem);
+  line-height: 1.25;
+}
+
+/* ==========================================================================
+   Floating Map Controls (Collapsed by Default)
+   ========================================================================== */
+
+.floating-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(24, 27, 32, 0.12);
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--ink-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(8px);
+}
+
+.floating-pill:hover {
+  background: #FFFFFF;
+}
+
+.floating-expand-btn {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 450;
+}
+
+.map-tools-anchor {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 450;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.tools-popover {
+  width: 280px;
+  max-height: min(74vh, 560px);
+  overflow-y: auto;
+  background: rgba(255, 255, 255, 0.98);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgba(24, 27, 32, 0.14);
+  padding: 12px;
+  backdrop-filter: blur(10px);
+}
+
+.tools-section + .tools-section {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-light);
+}
+
+.tools-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-bottom: 7px;
+  letter-spacing: 0.03em;
+}
+
+.tools-btn-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.tool-chip {
+  appearance: none;
+  border: 1px solid var(--border-light);
+  background: var(--surface-subtle);
+  color: var(--ink-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.tool-chip:hover {
+  background: var(--ink-primary);
+  color: #FFFFFF;
+  border-color: var(--ink-primary);
+}
+
+.legend-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.legend-line {
+  width: 24px;
+  height: 0;
+  border-top: 3.5px solid #000;
+  flex-shrink: 0;
+}
+
+.legend-line.is-dashed {
+  border-top-style: dashed;
+}
+
+.tools-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.tool-danger-link {
+  appearance: none;
+  border: none;
+  background: none;
+  color: var(--crimson);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.tool-danger-link:hover {
+  text-decoration: underline;
+}
+
+/* ==========================================================================
+   Leaflet Custom Markers & Popups
+   ========================================================================== */
+
+.custom-stop-marker {
+  background: transparent;
+  border: none;
+}
+
+.stop-pin {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--pin-color, #181B20);
+  color: #FFFFFF;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+  transition: transform 0.15s ease;
+}
+
+.stop-pin.is-active {
+  transform: scale(1.22);
+  box-shadow: 0 0 0 3px rgba(24, 27, 32, 0.25), 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+
+.stop-pin.is-end {
+  width: 20px;
+  height: 20px;
+  font-size: 10px;
+  background: #FFFFFF;
+  color: var(--pin-color, #181B20);
+  border: 2.5px solid var(--pin-color, #181B20);
+}
+
+.hotel-pin {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(24, 27, 32, 0.92);
+  color: #FFFFFF;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1.5px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  white-space: nowrap;
+}
+
+.hotel-pin::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 5px solid rgba(24, 27, 32, 0.92);
+}
+
+.route-arrow-marker {
+  background: transparent;
+  border: none;
+  pointer-events: none;
+}
+
+.route-arrow-svg {
+  display: block;
+  filter: drop-shadow(0 1px 1.5px rgba(255, 255, 255, 0.9));
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 10px !important;
+  box-shadow: 0 4px 16px rgba(24, 27, 32, 0.18) !important;
+  padding: 0 !important;
+}
+
+.leaflet-popup-content {
+  margin: 10px 12px !important;
+  font-family: var(--font-sans) !important;
+  line-height: 1.45 !important;
+}
+
+.popup-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin-bottom: 2px;
+}
+
+.popup-ko {
+  font-family: var(--font-kr);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--amber);
+  margin-bottom: 4px;
+}
+
+.popup-sub {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+/* ==========================================================================
+   Full-Screen High-Contrast Korean Taxi Card Modal
+   ========================================================================== */
+
+.taxi-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.taxi-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(9, 11, 14, 0.92);
+}
+
+.taxi-modal-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 680px;
+  min-height: min(520px, 84dvh);
+  background: #090B0E;
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.taxi-modal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.taxi-badge {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #FBBF24;
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+
+.taxi-close-btn {
+  appearance: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.taxi-close-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.taxi-modal-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: auto 0;
+}
+
+.taxi-greeting-ko {
+  margin: 0;
+  font-family: var(--font-kr);
+  font-size: clamp(1.15rem, 3.2vw, 1.6rem);
+  font-weight: 700;
+  color: #FBBF24;
+  line-height: 1.35;
+}
+
+.taxi-dest-ko {
+  margin: 0;
+  font-family: var(--font-kr);
+  font-size: clamp(2.1rem, 8vw, 3.8rem);
+  font-weight: 900;
+  color: #FFFFFF;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+}
+
+.taxi-address-box {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.taxi-address-label {
+  font-size: 12px;
+  color: #9CA3AF;
+  margin-bottom: 6px;
+}
+
+.taxi-address-ko {
+  margin: 0;
+  font-family: var(--font-kr);
+  font-size: clamp(1.15rem, 3.8vw, 1.65rem);
+  font-weight: 700;
+  color: #F3F4F6;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+
+.taxi-dest-zh {
+  margin: 0;
+  font-size: 15px;
+  color: #D1D5DB;
+  font-weight: 500;
+}
+
+.taxi-modal-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.taxi-copy-btn,
+.taxi-naver-btn {
+  appearance: none;
+  text-decoration: none;
+  height: 46px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.taxi-copy-btn {
+  background: #FFFFFF;
+  color: #090B0E;
+  border: none;
+}
+
+.taxi-naver-btn {
+  background: var(--naver-green);
+  color: #FFFFFF;
+  border: none;
+}
+
+/* ==========================================================================
+   Toast Notification
+   ========================================================================== */
+
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3000;
+  background: #181B20;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 16px;
+  border-radius: 999px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   Mobile Responsive Layout (< 900px): Top Day Strip + 3-State Bottom Sheet
+   ========================================================================== */
+
+.mobile-top-bar {
+  display: none;
+}
+
+.sheet-handle-bar {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .panel-desktop-header,
+  .floating-expand-btn {
+    display: none !important;
+  }
+
+  .mobile-top-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 460;
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 10px 8px;
+    background: rgba(255, 255, 255, 0.94);
+    border-bottom: 1px solid var(--border-light);
+    backdrop-filter: blur(10px);
+  }
+
+  .mobile-top-bar .day-tabs-strip {
+    gap: 4px;
+  }
+
+  .mobile-top-bar .day-tab {
+    padding: 5px 2px;
+  }
+
+  .mobile-weather-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+    padding: 0 2px;
+  }
+
+  .mobile-weather-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-weather-badge {
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+
+  /* Move map tools below mobile top bar */
+  .map-tools-anchor {
+    top: calc(env(safe-area-inset-top, 0px) + 82px);
+    right: 10px;
+  }
+
+  .floating-pill {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+
+  /* Bottom Sheet */
+  .execution-panel {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    border-right: none;
+    border-top: 1px solid var(--border-light);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -6px 24px rgba(24, 27, 32, 0.14);
+    transform: none !important;
+    transition: height 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .execution-panel.sheet-collapsed {
+    height: 76px;
+  }
+
+  .execution-panel.sheet-half {
+    height: 46dvh;
+  }
+
+  .execution-panel.sheet-expanded {
+    height: 82dvh;
+  }
+
+  .sheet-handle-bar {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 7px 12px 8px;
+    background: var(--surface-card);
+    border-bottom: 1px solid var(--border-light);
+    border-radius: 16px 16px 0 0;
+    flex-shrink: 0;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  .sheet-grip {
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: #CBD5E1;
+    margin-bottom: 7px;
+  }
+
+  .sheet-mobile-header {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .sheet-mini-summary {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .sheet-mini-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sheet-mini-sub {
+    font-size: 11px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+  }
+
+  .sheet-state-btns {
+    display: inline-flex;
+    background: var(--surface-bg);
+    border: 1px solid var(--border-light);
+    border-radius: 7px;
+    padding: 2px;
+    flex-shrink: 0;
+  }
+
+  .sheet-state-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 7px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+
+  .sheet-state-btn.active {
+    background: var(--ink-primary);
+    color: #FFFFFF;
+  }
+
+  .execution-panel.sheet-collapsed .panel-scroll-body {
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .panel-scroll-body {
+    padding: 8px 12px 24px;
+  }
+
+  /* Compact day overview on mobile since top bar & sheet header already show day + weather */
+  .day-overview {
+    padding: 8px 10px;
+    margin-bottom: 8px;
+  }
+
+  .day-overview-top,
+  .weather-pills {
+    display: none;
+  }
+
+  .day-alerts-box {
+    margin-bottom: 8px;
+  }
+
+  .gate-banner {
+    padding: 7px 9px;
+    font-size: 11.5px;
+  }
+
+  .leg-actions {
+    grid-template-columns: 1fr 1fr 1.15fr;
+    gap: 5px;
+  }
+
+  .action-btn {
+    font-size: 11px;
+    padding: 0 5px;
+  }
+
+  .taxi-modal {
+    padding: 10px;
+  }
+
+  .taxi-modal-card {
+    padding: 18px 16px;
+    min-height: 76dvh;
+  }
+
+  /* Hide Leaflet zoom buttons on mobile touch viewports so bottom sheet stays clean */
+  .leaflet-control-zoom {
+    display: none !important;
+  }
+
+  .leaflet-bottom.leaflet-right {
+    bottom: 82px;
+  }
+}
