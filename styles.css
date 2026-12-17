@@ -1752,22 +1752,64 @@ html, body {
 }
 
 /* ==========================================================================
-   Live GPS User Location Pill & Pulsing Blue Dot
+   Live GPS Bottom-Right Icon FAB & Pulsing Blue Dot
    ========================================================================== */
-.map-tools-bar {
+.map-locate-fab {
+  position: absolute;
+  right: 12px;
+  bottom: 92px;
+  z-index: 650;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.96);
+  color: #1e293b;
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: bottom 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, color 0.18s ease, transform 0.12s ease;
 }
 
-#btn-locate-me.loc-active {
+.map-locate-fab:active {
+  transform: scale(0.93);
+}
+
+.map-locate-fab.loc-active {
   background: #2563eb;
   color: #ffffff;
   border-color: #1d4ed8;
 }
 
-#btn-locate-me.loc-active svg {
-  stroke: #ffffff;
+.map-locate-fab.loc-loading svg {
+  animation: locSpin 1s linear infinite;
+}
+
+@keyframes locSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 899px) {
+  .map-locate-fab.sheet-pos-collapsed {
+    bottom: 92px;
+  }
+  .map-locate-fab.sheet-pos-half {
+    bottom: calc(46dvh + 14px);
+  }
+  .map-locate-fab.sheet-pos-expanded {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .toast {
+    bottom: auto;
+    top: 106px;
+    max-width: calc(100vw - 32px);
+    text-align: center;
+  }
 }
 
 .user-loc-wrapper {

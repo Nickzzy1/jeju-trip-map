@@ -36,16 +36,10 @@
 
       <!-- Collapsible Map Controls / Legend Popover (Collapsed by default!) -->
       <div class="map-tools-anchor">
-        <div class="map-tools-bar">
-          <button id="btn-locate-me" class="floating-pill" type="button" aria-label="定位我的当前位置" title="实时定位我的位置">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
-            <span id="locate-me-label">我的位置</span>
-          </button>
-          <button id="btn-toggle-tools" class="floating-pill" type="button" aria-expanded="false" aria-controls="map-tools-popover">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
-            <span>图例 · 定位</span>
-          </button>
-        </div>
+        <button id="btn-toggle-tools" class="floating-pill" type="button" aria-expanded="false" aria-controls="map-tools-popover">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+          <span>图例 · 定位</span>
+        </button>
 
         <div id="map-tools-popover" class="tools-popover hidden" role="region" aria-label="地图图例与快捷定位">
           <div class="tools-section">
@@ -78,6 +72,10 @@
           </div>
         </div>
       </div>
+      <!-- Bottom-right Map GPS Icon Button (Apple/Google Maps style) -->
+      <button id="btn-locate-me" class="map-locate-fab sheet-pos-half" type="button" aria-label="定位我的当前位置" title="我的实时位置">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg>
+      </button>
     </main>
 
     <!-- Execution Panel: Desktop Left Collapsible Drawer / Mobile 3-State Bottom Sheet -->

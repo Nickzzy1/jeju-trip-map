@@ -829,6 +829,11 @@
       panel.classList.remove('sheet-collapsed', 'sheet-half', 'sheet-expanded');
       panel.classList.add(`sheet-${nextState}`);
     }
+    const locateFab = document.getElementById('btn-locate-me');
+    if (locateFab) {
+      locateFab.classList.remove('sheet-pos-collapsed', 'sheet-pos-half', 'sheet-pos-expanded');
+      locateFab.classList.add(`sheet-pos-${nextState}`);
+    }
 
     document.querySelectorAll('.sheet-state-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.sheet === nextState);
@@ -1203,9 +1208,10 @@
     }
 
     const btn = document.getElementById('btn-locate-me');
-    const lbl = document.getElementById('locate-me-label');
-    if (btn) btn.classList.add('loc-active');
-    if (lbl) lbl.textContent = '实时定位中';
+    if (btn) {
+      btn.classList.remove('loc-loading');
+      btn.classList.add('loc-active');
+    }
 
     if (shouldFly && map) {
       const targetZoom = Math.max(map.getZoom(), 15);
@@ -1220,6 +1226,7 @@
       return;
     }
 
+    const btn = document.getElementById('btn-locate-me');
     if (userLocWatchId !== null && lastUserLatLng) {
       const [lat, lng] = lastUserLatLng;
       map.flyTo([lat, lng], Math.max(map.getZoom(), 15), { duration: 0.6 });
@@ -1227,30 +1234,46 @@
       return;
     }
 
-    showToast('正在获取实时 GPS 位置...');
-    let firstFix = true;
+    if (btn) btn.classList.add('loc-loading');
+    showToast('正在获取当前位置...');
+
+    let flew = false;
+    const onPos = (pos) => {
+      const { latitude, longitude, accuracy } = pos.coords;
+      updateUserLocationOnMap(latitude, longitude, accuracy, !flew);
+      flew = true;
+    };
+    const onErr = (err, fatal) => {
+      if (!fatal && flew) return;
+      if (btn) {
+        btn.classList.remove('loc-loading');
+        if (fatal) btn.classList.remove('loc-active');
+      }
+      if (err && err.code === 1) {
+        showToast('定位被拒绝：请在手机浏览器地址栏或设置中允许位置权限');
+      } else if (fatal && !flew) {
+        showToast('暂时无法获取定位，请检查手机定位开关或移至窗边');
+      }
+    };
+
+    // Fast indoor-friendly initial fix (Wi-Fi/cell, <1s on iOS Safari)
+    navigator.geolocation.getCurrentPosition(
+      onPos,
+      (err) => onErr(err, false),
+      { enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 }
+    );
+
+    // Continuous high-accuracy live GPS tracking
     userLocWatchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        const { latitude, longitude, accuracy } = pos.coords;
-        updateUserLocationOnMap(latitude, longitude, accuracy, firstFix);
-        firstFix = false;
-      },
+      onPos,
       (err) => {
-        if (userLocWatchId !== null) {
+        if (err && err.code === 1 && userLocWatchId !== null) {
           navigator.geolocation.clearWatch(userLocWatchId);
           userLocWatchId = null;
         }
-        const btn = document.getElementById('btn-locate-me');
-        const lbl = document.getElementById('locate-me-label');
-        if (btn) btn.classList.remove('loc-active');
-        if (lbl) lbl.textContent = '我的位置';
-        if (err && err.code === 1) {
-          showToast('定位权限被拒绝：请在手机浏览器设置中允许定位');
-        } else {
-          showToast('暂时无法获取定位，请检查 GPS 或室外信号');
-        }
+        onErr(err, !flew);
       },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 25000 }
     );
   }
 
