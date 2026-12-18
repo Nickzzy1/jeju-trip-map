@@ -763,10 +763,8 @@
         ? '<button type="button" class="dayline-jump" data-jump-now="true">回到下一程</button>'
         : `<span class="dayline-right">${progress.done} / ${progress.total}</span>`;
       // P1 #4: Temp shrinks/ellipsizes first, sunset ALWAYS fully visible
-      const plan = getDayPlan(day.id);
-      const isAlt = plan && plan !== DAY_PLANS[day.id].options[0];
-      const delayBtn = plan
-        ? `<button type="button" class="delay-pill ${isAlt ? 'is-shifted' : ''}" data-open-plan="${escapeHtml(day.id)}" title="按真实关键班次切换当天方案">${escapeHtml(plan.short)} ▾</button>`
+      const delayBtn = hasLiveRecords(day.id)
+        ? `<button type="button" class="delay-pill is-shifted" data-live-reset="${escapeHtml(day.id)}" title="已按实况级联重排；连点两次恢复原计划">实况重排 · 重置</button>`
         : '';
       dayline.innerHTML = `
         <span class="dayline-main">
@@ -956,191 +954,470 @@
   }
 
   /* ========================================================================
-     Discrete timetable scenarios (ui9)
-     Only real, verified departures (bus.jeju.go.kr / ferry schedule / data.js).
-     t = 真实时刻表班次, e = 估算 (activity / ride-length estimate).
-     No minute-level shifting: each option snaps every downstream leg to a
-     real departure, and checkpoints warn when the chosen one has passed.
+     Live log + cascade resolver (ui10)
+     Each leg is split into segments: 'ride' (discrete real departures) or
+     'stay' (activity / taxi / meal with an estimated duration). The user logs
+     what actually happened on any segment (坐上了哪班 / 没赶上 / 打车 / 刚结束 /
+     +15m); the resolver walks forward from that point and snaps every later
+     ride to the next real departure (tag 班次) after arrival + transfer buffer,
+     stretching or compressing stays (tag 估) and raising hard-cutoff alerts.
+     deps = verified departures only; `every` extrapolation is always tagged 估.
      ======================================================================== */
-  const DAY_PLANS = {
+  const LIVE_PLAN = {
     day2: {
-      title: 'Day 2 · 按真实船班切换',
-      options: [
+      'd2-leg1': [{ k: 'stay', label: '早餐+打车', dur: 18 }],
+      'd2-leg2': [{
+        k: 'ride', label: '去城山港', buf: 2, taxi: 55,
+        deps: [
+          { t: '09:10', a: '10:26', p: '111' },
+          { t: '09:19', a: '10:43', p: '101' },
+          { t: '09:30', a: '10:43', p: '211' },
+          { t: '09:50', a: '11:06', p: '111' }
+        ],
+        noneMsg: '09:50 之后的班次未核实：以站牌 / 카카오맵为准，或直接打车去城山港（约 55 分钟）'
+      }],
+      'd2-leg3': [
         {
-          id: 'a',
-          short: '11:00船',
-          label: '11:00 船（原计划）',
-          sub: '09:10 111 → 10:26 到港 · 回程 14:30 船 · 16:33 101 → 17:59',
-          legs: {},
-          checks: [
-            { after: 'd2-leg1', t: '09:10', msg: '09:10 的 111 路已过（总站段未打勾）', fb: 'b' },
-            { after: 'd2-leg2', t: '11:00', msg: '11:00 船已过（到港段未打勾）', fb: 'b' },
-            { after: 'd2-leg4', t: '16:33', msg: '16:33 的 101 路已过', tip: '接着坐 16:40 的 211 路（→17:50）或 16:55 的 111 路（→18:06）' }
-          ]
+          k: 'ride', label: '去程船', buf: 20, ride: 15, p: '轮渡',
+          deps: [{ t: '11:00' }, { t: '11:30' }, { t: '12:00' }],
+          every: { step: 30, until: '15:30' },
+          warnAfter: { t: '12:30', msg: '岛上时间已不足 3 小时：只看黑沙滩 + 午餐即回，或放弃牛岛直接登城山日出峰' },
+          noneMsg: '今天已不适合再上牛岛：放弃牛岛，直接打车去城山日出峰'
         },
+        { k: 'stay', label: '岛上', dur: 185, min: 120, snap: true },
         {
-          id: 'b',
-          short: '11:30船',
-          label: '11:30 船（坐 09:30 211 / 09:19 101）',
-          sub: '09:30 211 → 10:43 到港 · 回程 15:00 船 · 16:55 111 → 18:06',
-          legs: {
-            'd2-leg2': { gate: '到港后：去程、回程各填 1 份乘船申报单（共 2 份），出示护照原件买往返船票（约 ₩11,000/人）！', dur: '约 73 分钟（10:43 抵达）', s: '09:30', e: '10:43', st: 't', et: 't', plate: '211', note: '09:30 坐 211 路 → 10:43 到城山港（09:19 的 101 路同样 10:43 到）' },
-            'd2-leg3': { gate: '离岛硬闸门：赶 15:00 船在 하고수동 首推 13:53 上车，最晚必须坐 14:13 班次直接回港！冬季末班船按 17:00 算，切勿碰末班。', s: '11:30', e: '15:00', st: 't', et: 't', note: '11:30 船 → 下古水洞环岛车首推 13:53、最晚 14:13 上车 → 15:00 船离岛（两港轮流，不在你的港就等 15:30，切勿跨港追船）' },
-            'd2-leg4': { dur: '车程 5 分钟 · 游览至 16:45（估）', gate: '硬闸门：16:45 前出园，走到 성산일출봉입구[동] 站等 16:55 的 111 路！', s: '15:25', e: '16:45', st: 'e', et: 'e', note: '15:00 船约 15:15 靠岸 + 打车 5 分（估）；16:45 必须出园走到站台' },
-            'd2-leg5': { dur: '111 路约 71 分钟（18:06 到）+ 打车回莲洞约 15 分钟（估）', s: '16:55', e: '18:06', st: 't', et: 't', plate: '111', note: '16:55 坐 111 路 → 18:06 到济州市；若 16:30 前已出园，可提早坐 16:40 的 211 路（→17:50）' }
-          },
-          checks: [
-            { after: 'd2-leg1', t: '09:30', msg: '09:30 的 211 路已过（总站段未打勾）', fb: 'c' },
-            { after: 'd2-leg2', t: '11:30', msg: '11:30 船已过（到港段未打勾）', fb: 'c' },
-            { after: 'd2-leg4', t: '16:55', msg: '16:55 的 111 路已过', tip: '后续班次未核实：以站牌 / 카카오맵为准，或直接打车回莲洞（约 55 分钟）' }
-          ]
-        },
-        {
-          id: 'c',
-          short: '12:00船',
-          label: '12:00 船（坐 09:50 111）',
-          sub: '09:50 111 → 11:06 到港 · 回程 15:30 船 · 16:55 111 → 18:06',
-          legs: {
-            'd2-leg2': { gate: '到港后：去程、回程各填 1 份乘船申报单（共 2 份），出示护照原件买往返船票（约 ₩11,000/人）！', dur: '约 76 分钟（11:06 抵达）', s: '09:50', e: '11:06', st: 't', et: 't', plate: '111', note: '09:50 坐 111 路 → 11:06 到城山港（已在 211 / 101 上、只是想放慢也可选本方案）' },
-            'd2-leg3': { gate: '离岛硬闸门：赶 15:30 船在 하고수동 首推 14:33 上车，最晚必须坐 14:53 班次直接回港！冬季末班船按 17:00 算，切勿碰末班。', s: '12:00', e: '15:30', st: 't', et: 't', note: '12:00 船 → 下古水洞环岛车首推 14:33、最晚 14:53 上车 → 15:30 船离岛（末班 17:00 是红线，切勿碰）' },
-            'd2-leg4': { dur: '车程 5 分钟 · 游览约 50 分钟至 16:45（估）', gate: '', s: '15:55', e: '16:45', st: 'e', et: 'e', note: '15:30 船约 15:45 靠岸 + 打车 5 分（估）', warn: '城山日出峰只剩约 50 分钟：建议只登到半山观景点，16:45 必须出园赶 16:55 的 111 路' },
-            'd2-leg5': { dur: '111 路约 71 分钟（18:06 到）+ 打车回莲洞约 15 分钟（估）', s: '16:55', e: '18:06', st: 't', et: 't', plate: '111', note: '16:55 坐 111 路 → 18:06 到济州市' }
-          },
-          checks: [
-            { after: 'd2-leg1', t: '09:50', msg: '09:50 的 111 路已过', tip: '12:00 船已赶不上：后续班次未核实，到港后以售票处为准；离岛船仍以 17:00 末班为红线' },
-            { after: 'd2-leg2', t: '12:00', msg: '12:00 船已过', tip: '后续船班未核实，以售票处为准；离岛船以 17:00 末班为红线，考虑放弃牛岛直接登城山日出峰' },
-            { after: 'd2-leg4', t: '16:55', msg: '16:55 的 111 路已过', tip: '后续班次未核实：以站牌 / 카카오맵为准，或直接打车回莲洞（约 55 分钟）' }
-          ]
+          k: 'ride', label: '离岛船', buf: 10, ride: 15, p: '轮渡',
+          deps: [{ t: '14:30' }, { t: '15:00' }, { t: '15:30' }],
+          every: { step: 30, until: '17:00' },
+          warnAfter: { t: '16:30', msg: '已贴近冬季末班船 17:00：立刻回港，切勿再拖！' },
+          noneMsg: '已无离岛船（冬季末班按 17:00 算）：立刻打 064-782-5670 问船公司'
         }
+      ],
+      'd2-leg4': [{
+        k: 'stay', label: '日出峰', dur: 90, min: 70, hardMin: 40, snap: true,
+        tightMsg: '只登到半山观景点，准时出园赶车',
+        lastEntry: { t: '16:40', msg: '城山日出峰 16:50 最后入园（打车 5–10 分），已来不及：直接去 성산일출봉입구[동] 站台，或改去 광치기 海滩看海' }
+      }],
+      'd2-leg5': [
+        {
+          k: 'ride', label: '返程公交', buf: 18, taxi: 55,
+          deps: [
+            { t: '16:33', a: '17:59', p: '101' },
+            { t: '16:40', a: '17:50', p: '211' },
+            { t: '16:55', a: '18:06', p: '111' }
+          ],
+          noneMsg: '16:55 之后的班次未核实：以站牌 / 카카오맵为准，或直接打车回莲洞（约 55 分钟）'
+        },
+        { k: 'stay', label: '打车去晚餐', dur: 31 }
       ]
     },
     day3: {
-      title: 'Day 3 · 按 600 路真实班次切换',
-      options: [
+      'd3-leg1': [{ k: 'stay', label: '早餐+退房', dur: 75 }],
+      'd3-leg2': [{
+        k: 'ride', label: '202 去涯月', buf: 5, ride: 39, p: '202',
+        deps: [{ t: '09:43', a: '10:22' }, { t: '10:03' }],
+        every: { step: 20, until: '12:00' }
+      }],
+      'd3-leg3': [{ k: 'stay', label: '徒步+咖啡', gap: 3, dur: 95, min: 75, snap: true }],
+      'd3-leg4': [
         {
-          id: 'a',
-          short: '600·16:37',
-          label: '16:37 600 路（原计划）',
-          sub: '14:24 202 回程 · 16:37 600 → 18:06 샛기정공원',
-          legs: {},
-          checks: [
-            { after: 'd3-leg4', t: '15:00', msg: '15:00 离开挟才的闸门已过', fb: 'b' },
-            { after: 'd3-leg5', t: '16:37', msg: '16:37 的 600 路已过', fb: 'b' }
-          ]
+          k: 'ride', label: '202 去挟才', buf: 9, ride: 26, p: '202',
+          deps: [{ t: '12:09', a: '12:35' }],
+          every: { step: 20, until: '14:30' }
         },
+        { k: 'stay', label: '午餐+海滩', dur: 100, min: 50, snap: true }
+      ],
+      'd3-leg5': [
         {
-          id: 'b',
-          short: '600·17:27',
-          label: '17:27 600 路（机场 17:20 发）',
-          sub: '回程 202 可放宽 · 17:27 600 → 18:56 샛기정공원',
-          legs: {
-            'd3-leg5': { gate: '17:15 前推行李到 제주 썬호텔 北侧站台，准备坐约 17:27 的 600 路（机场 17:20 发车）！', note: '不用赶 16:37：回程 202 可坐 14:54 或之后的班次（之后的班次以站牌为准），17:15 前推行李到 제주 썬호텔 北侧站台（估）' },
-            'd3-leg6': { dur: '约 89 分钟（18:56 抵达）', s: '17:27', e: '18:56', st: 't', et: 't', plate: '600', note: '机场 17:20 发车，约 17:27 经过 제주 썬호텔 → 18:56 到 샛기정공원；步行 8–10 分到酒店，뽈살집 晚餐顺延到约 19:15（估，营业至 24:00）' }
-          },
-          checks: [
-            { after: 'd3-leg5', t: '17:27', msg: '17:27 的 600 路也已过', tip: '下一班 600 未核实：直接叫车（Kakao T）去 Hotel Yeon' }
-          ]
-        }
+          k: 'ride', label: '202 回程', buf: 9, ride: 65, p: '202', taxi: 35,
+          deps: [{ t: '14:24' }, { t: '14:39' }, { t: '14:54' }],
+          noneMsg: '14:54 之后的 202 未核实：直接打车回 Hotel Elin（约 35 分钟）取行李'
+        },
+        { k: 'stay', label: '打车取行李', dur: 16 }
+      ],
+      'd3-leg6': [
+        {
+          k: 'ride', label: '600 去西归浦', buf: 12, p: '600', taxi: 55,
+          deps: [{ t: '16:37', a: '18:06' }, { t: '17:27', a: '18:56' }],
+          noneMsg: '17:27 之后的 600 未核实：直接叫车（Kakao T）去 Hotel Yeon（约 55 分钟）'
+        },
+        { k: 'stay', label: '步行到酒店+晚餐', dur: 54 }
       ]
     },
     day5: {
-      title: 'Day 5 · 上山 / 封路二选一（末班 240 不可顺延）',
-      options: [
+      'd5-leg1': [{ k: 'stay', label: '办公', dur: 300 }],
+      'd5-leg2': [{
+        k: 'stay', label: '上山+湿地', gap: 35, dur: 110, min: 70, snap: true, alt: true,
+        lastEntry: { t: '14:15', msg: '14:15 还没坐上上山出租车：赶 16:08 南行末班 240 已很勉强，建议点「封路→备选」改走正房瀑布 + 独立岩' }
+      }],
+      'd5-leg3': [{
+        k: 'ride', label: '南行末班 240', buf: 13, lead: 8, p: '240',
+        deps: [{ t: '16:08', a: '16:41' }],
+        noneMsg: '南行末班 240（16:08–16:11）已赶不上，不可顺延！改坐约 17:35 北行末班 240 到 신제주로터리 换 801（18:34 / 19:39）回西归浦，或直接叫车下山'
+      }],
+      'd5-leg4': [
         {
-          id: 'a',
-          short: '上山',
-          label: '14:05 打车上山 · 赶 16:08–16:11 南行末班 240',
-          sub: '240 末班锁定 16:08–16:11 → 中文 17:09 202 → 17:36',
-          legs: {},
-          checks: [
-            { after: 'd5-leg1', t: '14:15', msg: '14:15 还没坐上上山的出租车', fb: 'b' },
-            { after: 'd5-leg2', t: '16:11', msg: '16:08–16:11 南行末班 240 已过（不可顺延！）', tip: '改坐约 17:35 北行末班 240 到济州市 신제주로터리，换 801（18:34 / 19:39）回西归浦；或直接叫车下山' },
-            { after: 'd5-leg3', t: '17:09', msg: '17:09 的 202 路已过', tip: '改坐 17:32 的 202 路回西归浦' }
-          ]
+          k: 'ride', label: '中文换 202', buf: 10, lead: 19, ride: 27, p: '202',
+          deps: [{ t: '17:09', a: '17:36' }, { t: '17:32' }],
+          taxi: 20,
+          noneMsg: '17:32 之后的 202 未核实：中文打车回西归浦约 20 分钟'
         },
-        {
-          id: 'b',
-          short: '封路备选',
-          label: '1100 路封路 → 正房瀑布 + 独立岩',
-          sub: '14:05 打车 · 16:35 打车回酒店 · 18:00 송정식당',
-          legs: {
-            'd5-leg2': { skip: true },
-            'd5-leg3': { skip: true },
-            'd5-backup': { promote: true },
-            'd5-leg4': { dur: '晚餐（封路备选无需坐 202）', fare: '无需公交', s: '18:00', e: '20:00', st: 'e', et: 'e', plate: '晚餐', note: '封路备选不用坐 202：16:35 打车回酒店休整，18:00 照常去 송정식당' }
-          },
-          checks: []
-        }
+        { k: 'stay', label: '晚餐', notBefore: '18:00', dur: 120 }
       ]
     },
     day6: {
-      title: 'Day 6 · 按 600 路真实班次切换',
-      options: [
-        {
-          id: 'a',
-          short: '600·07:25',
-          label: '07:25 600 路（原计划）',
-          sub: '07:25 600 → 09:07 到机场',
-          legs: {},
-          checks: [
-            { after: 'd6-leg1', t: '07:38', msg: '07:38 仍未坐上 600 路', fb: 'c' }
-          ]
-        },
-        {
-          id: 'b',
-          short: '600·08:15',
-          label: '08:15 600 路（危险）',
-          sub: '08:15 600 → 09:57 到机场 · 12:00 起飞',
-          legs: {
-            'd6-leg1': { e: '08:05', et: 'e', note: '08:05 前到 샛기정공원 北侧站台（估）' },
-            'd6-leg2': { dur: '约 102 分钟（09:57 抵达）', s: '08:15', e: '09:57', st: 't', et: 't', plate: '600', warn: '危险：09:57 才到机场，离 12:00 起飞约 2 小时，值机 + 安检 + 인도장 取货排队可能来不及，能打车就打车！' }
-          },
-          checks: [
-            { after: 'd6-leg1', t: '08:15', msg: '08:15 的 600 路已过', fb: 'c' }
-          ]
-        },
-        {
-          id: 'c',
-          short: '打车',
-          label: '打车兜底（07:38 未见 600 路）',
-          sub: 'Kakao T 直奔济州机场 · 车程约 1 小时（估）',
-          legs: {
-            'd6-leg2': { dur: '打车约 1 小时（估）', fare: '打车费以计价器为准', s: '07:38', e: '', st: 'e', plate: '打车', note: '07:38 仍未见 600 路就立即叫车（Kakao T）直奔济州机场；车程约 1 小时（估，以导航为准）' }
-          },
-          checks: []
-        }
-      ]
+      'd6-leg1': [{ k: 'stay', label: '早餐+步行到站', dur: 60 }],
+      'd6-leg2': [{
+        k: 'ride', label: '600 去机场', buf: 10, p: '600', taxi: 70,
+        deps: [{ t: '07:25', a: '09:07' }, { t: '08:15', a: '09:57' }],
+        arrWarn: { t: '09:30', msg: '危险：离 12:00 起飞约 2 小时，值机 + 安检 + 인도장 取货排队可能来不及，能打车就打车！' },
+        noneMsg: '08:15 的 600 也赶不上：立即叫车（Kakao T）直奔济州机场（约 70 分钟）'
+      }]
     }
   };
 
-  const PLAN_STORAGE_KEY = 'jeju_day_plan_v1';
+  // Day 5 road-closure variant: legs swapped in/out and their segments
+  const LIVE_ALT = {
+    day5: {
+      skip: ['d5-leg2', 'd5-leg3'],
+      promote: 'd5-backup',
+      segs: {
+        'd5-backup': [{ k: 'stay', label: '备选游览', gap: 35, dur: 150 }],
+        'd5-leg4': [{ k: 'stay', label: '休整+晚餐', notBefore: '18:00', dur: 120 }]
+      },
+      legs: {
+        'd5-leg4': { dur: '晚餐（封路备选无需坐 202）', fare: '无需公交', plate: '晚餐', note: '封路备选：16:35 打车回酒店休整，18:00 照常去 송정식당' }
+      }
+    }
+  };
 
-  function loadPlanMap() {
+  const LIVE_STORAGE_KEY = 'jeju_live_log_v1';
+
+  function loadLiveMap() {
     try {
-      const raw = localStorage.getItem(PLAN_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : {};
+      const raw = localStorage.getItem(LIVE_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
     } catch (e) {
       return {};
     }
   }
 
-  function savePlanMap(mapObj) {
+  const liveMap = loadLiveMap();
+  let cascadeCache = {};
+
+  function saveLiveMap() {
+    cascadeCache = {};
     try {
-      localStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(mapObj));
+      localStorage.setItem(LIVE_STORAGE_KEY, JSON.stringify(liveMap));
     } catch (e) {}
   }
 
-  const dayPlanMap = loadPlanMap();
+  function getDayLive(dayId) {
+    return liveMap[dayId] || {};
+  }
 
-  function getDayPlan(dayId) {
-    const cfg = DAY_PLANS[dayId];
-    if (!cfg) return null;
-    return cfg.options.find((o) => o.id === dayPlanMap[dayId]) || cfg.options[0];
+  function hasLiveRecords(dayId) {
+    return Object.keys(getDayLive(dayId)).length > 0;
+  }
+
+  function minToHHMM(min) {
+    if (min == null) return '';
+    const m = Math.max(0, Math.min(23 * 60 + 59, Math.round(min)));
+    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  }
+
+  function getLegSegs(dayId, legId) {
+    const live = getDayLive(dayId);
+    const alt = live.alt ? LIVE_ALT[dayId] : null;
+    if (alt && alt.segs[legId]) return alt.segs[legId];
+    return LIVE_PLAN[dayId] ? LIVE_PLAN[dayId][legId] || null : null;
+  }
+
+  // All candidate departures for a ride: verified (tag t) + extrapolated (tag e)
+  function rideCands(seg) {
+    const out = seg.deps.map((d) => {
+      const t = hhmmToMin(d.t);
+      return { t, a: d.a ? hhmmToMin(d.a) : t + (seg.ride || 0), at: d.a ? 't' : 'e', tag: 't', p: d.p || seg.p || '' };
+    });
+    if (seg.every) {
+      const until = hhmmToMin(seg.every.until);
+      let t = out.length ? out[out.length - 1].t + seg.every.step : null;
+      while (t != null && t <= until) {
+        out.push({ t, a: t + (seg.ride || 0), at: 'e', tag: 'e', p: seg.p || '' });
+        t += seg.every.step;
+      }
+    }
+    return out;
+  }
+
+  function loopBusSlots(retMin) {
+    // 하고수동 loop bus leaves at :13 / :33 / :53; recommend the slot ≥57 min before the ferry
+    let x = retMin - 57;
+    const within = ((x % 60) + 60) % 60;
+    const slots = [53, 33, 13];
+    const base = x - within;
+    const s = slots.find((v) => v <= within);
+    x = s != null ? base + s : base - 7;
+    return [minToHHMM(x), minToHHMM(x + 20)];
+  }
+
+  // Core: resolve a whole day. Returns { legs: {legId: override}, active }
+  function resolveDay(day) {
+    if (cascadeCache[day.id]) return cascadeCache[day.id];
+    const result = { legs: {}, active: false };
+    const cfg = LIVE_PLAN[day.id];
+    if (!cfg) {
+      cascadeCache[day.id] = result;
+      return result;
+    }
+    const live = getDayLive(day.id);
+    const alt = live.alt ? LIVE_ALT[day.id] : null;
+    // Chronological leg order; a promoted backup takes the slot of the legs it replaces
+    const legs = [];
+    day.legs.forEach((l) => {
+      if (l.id === 'd5-backup') return;
+      if (alt && alt.skip.includes(l.id)) {
+        if (l.id === alt.skip[0]) legs.push(day.legs.find((x) => x.id === alt.promote));
+        return;
+      }
+      legs.push(l);
+    });
+
+    // Flatten segments with their leg context
+    const flat = [];
+    legs.forEach((leg) => {
+      const segs = getLegSegs(day.id, leg.id);
+      if (!segs) return;
+      segs.forEach((seg, i) => flat.push({ leg, seg, i, key: `${leg.id}#${i}`, first: i === 0 }));
+    });
+
+    let avail = null;
+    let active = Boolean(alt);
+    let broken = false;
+    const res = {};
+    const nowInfo = getSeoulNow();
+    const isToday = nowInfo.date === day.date;
+
+    const floorOf = (item) => (item.first ? hhmmToMin(parseTime(item.leg.time).s) : null);
+
+    for (let n = 0; n < flat.length; n += 1) {
+      const item = flat[n];
+      const { seg, key } = item;
+      const rec = live[key] || null;
+      if (rec) active = true;
+      const floor = floorOf(item);
+      const r = { seg, rec, warns: [], notes: [] };
+      if (broken) {
+        r.broken = true;
+        res[key] = r;
+        continue;
+      }
+
+      if (seg.k === 'ride') {
+        const cands = rideCands(seg);
+        const after = rec && rec.after ? hhmmToMin(rec.after) : null;
+        const lead = item.first ? seg.lead || 0 : 0;
+        const minDep = Math.max(avail != null ? avail + seg.buf : -1, floor != null ? floor + lead : -1);
+        r.cands = cands;
+        r.after = after;
+        r.minDep = minDep;
+        let chosen = null;
+        if (rec && rec.pick) chosen = cands.find((c) => c.t === hhmmToMin(rec.pick)) || null;
+        if (!chosen && !(rec && rec.taxi)) {
+          chosen = cands.find((c) => c.t >= minDep && (after == null || c.t > after)) || null;
+        }
+        if (chosen) {
+          r.dep = chosen;
+          r.s = chosen.t - lead;
+          r.st = chosen.tag;
+          r.e = chosen.a;
+          r.et = chosen.tag === 'e' ? 'e' : chosen.at;
+          r.plate = chosen.p;
+          if (seg.warnAfter && chosen.t > hhmmToMin(seg.warnAfter.t)) r.warns.push(seg.warnAfter.msg);
+          if (seg.arrWarn && chosen.a > hhmmToMin(seg.arrWarn.t)) r.warns.push(seg.arrWarn.msg);
+          if (chosen.tag === 'e') r.notes.push(`${minToHHMM(chosen.t)} 为按约每 ${seg.every.step} 分一班推算，以现场为准`);
+        } else if (seg.taxi) {
+          // Taxi leaves no earlier than: arrival here, the departure just missed, and (today) the moment it was logged
+          const at = rec && rec.at && isToday ? hhmmToMin(rec.at) : null;
+          r.taxi = true;
+          r.s = Math.max(avail != null ? avail : floor || 0, at || 0, after != null ? after : 0);
+          r.st = 'e';
+          r.e = r.s + seg.taxi;
+          r.et = 'e';
+          r.plate = '打车';
+          if (!(rec && rec.taxi)) r.warns.push(seg.noneMsg || '后续班次未核实，建议打车');
+        } else {
+          r.unresolved = true;
+          r.warns.push(seg.noneMsg || '后续班次未核实，以现场为准');
+          broken = true;
+          res[key] = r;
+          continue;
+        }
+        avail = r.e;
+      } else {
+        // stay
+        const late = rec && rec.late ? rec.late : 0;
+        let S = Math.max(
+          avail != null ? avail + (seg.gap || 0) : -1,
+          floor != null ? floor : -1,
+          seg.notBefore ? hhmmToMin(seg.notBefore) : -1
+        );
+        if (S < 0) S = 0;
+        r.s = S;
+        r.st = floor != null && S === floor ? '' : 'e';
+        r.et = 'e';
+        if (seg.lastEntry && S > hhmmToMin(seg.lastEntry.t)) r.warns.push(seg.lastEntry.msg);
+        if (rec && rec.end) {
+          r.e = hhmmToMin(rec.end);
+          r.s = Math.min(S, r.e);
+          r.notes.push(`实际 ${rec.end} 结束`);
+        } else {
+          let E = S + seg.dur + late;
+          const next = flat[n + 1];
+          const nrec = next ? live[next.key] : null;
+          if (seg.snap && next && next.seg.k === 'ride' && !(nrec && nrec.taxi)) {
+            const ns = next.seg;
+            const nCands = rideCands(ns);
+            const nAfter = nrec && nrec.after ? hhmmToMin(nrec.after) : null;
+            const nFloor = floorOf(next);
+            const nLead = next.first ? ns.lead || 0 : 0;
+            const ok = (c) => (nAfter == null || c.t > nAfter) && (nFloor == null || c.t >= nFloor + nLead);
+            let pick = null;
+            if (nrec && nrec.pick) {
+              pick = nCands.find((c) => c.t === hhmmToMin(nrec.pick)) || null;
+            } else {
+              const target = S + seg.dur + late + ns.buf;
+              const minT = S + (seg.min || seg.dur) + late + ns.buf;
+              const c1 = nCands.find((c) => ok(c) && c.t >= target);
+              if (c1 && c1.tag === 't') pick = c1;
+              else {
+                const fit = nCands.filter((c) => ok(c) && c.tag === 't' && c.t >= minT);
+                pick = fit.length ? fit[fit.length - 1] : c1 || null;
+                if (!pick && seg.hardMin) {
+                  const fit2 = nCands.filter((c) => ok(c) && c.tag === 't' && c.t >= S + seg.hardMin + late + ns.buf);
+                  pick = fit2.length ? fit2[fit2.length - 1] : null;
+                }
+              }
+            }
+            if (pick) E = Math.max(S, pick.t - ns.buf);
+          }
+          r.e = E;
+          if (late) r.notes.push(`已顺延 +${late} 分`);
+          const planned = seg.dur + late;
+          if (E - S < planned - 2) {
+            r.notes.push(`${seg.label}压缩到约 ${E - S} 分钟`);
+            if (seg.min && E - S < seg.min) r.warns.push(`${seg.label}只剩约 ${E - S} 分钟：${seg.tightMsg || '时间明显不够'}`);
+          }
+        }
+        avail = r.e;
+      }
+      res[key] = r;
+    }
+
+    // Live "passed" hint: today, departure behind us, nothing logged, leg not ticked
+    if (isToday) {
+      flat.forEach((item) => {
+        const r = res[item.key];
+        if (r && item.seg.k === 'ride' && r.dep && !r.rec && !state.completed[item.leg.id] && nowInfo.minutes > r.dep.t + 2) {
+          r.passed = true;
+        }
+      });
+    }
+
+    // Build per-leg overrides
+    let seenRecord = Boolean(alt);
+    legs.forEach((leg) => {
+      const segs = getLegSegs(day.id, leg.id);
+      if (!segs) return;
+      const rs = segs.map((_, i) => res[`${leg.id}#${i}`]).filter(Boolean);
+      const hasRec = rs.some((r) => r.rec);
+      if (hasRec) seenRecord = true;
+      const ov = { segRes: rs, passed: rs.some((r) => r.passed) };
+      if (seenRecord) {
+        const first = rs[0];
+        const last = rs[rs.length - 1];
+        if (rs.some((r) => r.broken)) {
+          ov.broken = true;
+          ov.warn = '上游已无法按真实班次衔接：本段以现场为准';
+        } else if (!rs.some((r) => r.unresolved)) {
+          ov.s = minToHHMM(first.s);
+          ov.e = minToHHMM(last.e);
+          ov.st = first.st;
+          ov.et = last.et;
+          const rideWithPlate = rs.find((r) => r.seg.k === 'ride');
+          if (rideWithPlate && rideWithPlate.plate && /\d/.test(rideWithPlate.plate)) ov.plate = rideWithPlate.plate;
+          if (rideWithPlate && rideWithPlate.taxi) ov.plate = '打车';
+          ov.note = rs
+            .map((r) => {
+              if (r.seg.k === 'ride') {
+                if (r.taxi) return `${r.seg.label}：打车 ${minToHHMM(r.s)} → 约 ${minToHHMM(r.e)}`;
+                const tag = r.rec && r.rec.pick ? '实际坐' : '接';
+                return `${tag} ${minToHHMM(r.dep.t)}${r.dep.p && /\d/.test(r.dep.p) ? ` ${r.dep.p}` : r.seg.p === '轮渡' ? ' 船' : ''} → ${minToHHMM(r.e)} 到`;
+              }
+              return `${r.seg.label} ${minToHHMM(r.s)}–${minToHHMM(r.e)}${r.notes.length ? `（${r.notes.join('，')}）` : ''}`;
+            })
+            .join(' · ');
+          ov.dur = rs
+            .map((r) => {
+              const mins = Math.round(r.e - r.s);
+              if (r.seg.k === 'ride') {
+                const nm = r.taxi ? '打车' : r.dep && /\d/.test(r.dep.p) ? `${r.dep.p} 路` : r.seg.p === '轮渡' ? '船' : r.seg.label;
+                return `${nm}约 ${mins} 分钟（${minToHHMM(r.e)} 到）`;
+              }
+              return `${r.seg.label}约 ${mins} 分钟（估）`;
+            })
+            .join(' + ');
+          const extraNotes = rs.filter((r) => r.seg.k === 'ride').flatMap((r) => r.notes);
+          if (extraNotes.length) ov.note += `；${extraNotes.join('；')}`;
+        }
+        const warns = rs.flatMap((r) => r.warns);
+        if (warns.length) ov.warn = [ov.warn, ...warns].filter(Boolean).join('；');
+        ov.cascaded = true;
+      }
+      if (alt && alt.legs[leg.id]) Object.assign(ov, alt.legs[leg.id]);
+      result.legs[leg.id] = ov;
+    });
+
+    // Dynamic gate texts that quote cascaded times
+    const g = (id) => result.legs[id];
+    if (g('d2-leg2') && g('d2-leg2').cascaded && g('d2-leg2').e) {
+      g('d2-leg2').gate = `到港后（约 ${g('d2-leg2').e}）：去程、回程各填 1 份乘船申报单（共 2 份），出示护照原件买往返船票（约 ₩11,000/人）！`;
+    }
+    const d2l3 = g('d2-leg3');
+    if (d2l3 && d2l3.cascaded && d2l3.segRes[2] && d2l3.segRes[2].dep) {
+      const ret = d2l3.segRes[2].dep.t;
+      const [x, y] = loopBusSlots(ret);
+      d2l3.gate = `离岛硬闸门：赶 ${minToHHMM(ret)} 船在 하고수동 首推 ${x} 上车，最晚必须坐 ${y} 班次直接回港！冬季末班船按 17:00 算，切勿碰末班。`;
+    }
+    const d2l4 = g('d2-leg4');
+    const d2l5 = g('d2-leg5');
+    if (d2l4 && d2l4.cascaded && d2l4.e && d2l5 && d2l5.segRes[0] && d2l5.segRes[0].dep) {
+      const d = d2l5.segRes[0].dep;
+      d2l4.gate = `硬闸门：${d2l4.e} 前出园，走到 성산일출봉입구[동] 站等 ${minToHHMM(d.t)} 的 ${d.p} 路！`;
+    }
+    const d3l5 = g('d3-leg5');
+    const d3l6 = g('d3-leg6');
+    if (d3l5 && d3l5.cascaded && d3l6 && d3l6.segRes[0] && d3l6.segRes[0].dep) {
+      const d = d3l6.segRes[0].dep;
+      d3l5.gate = `${minToHHMM(d.t - 12)} 前必须推行李走到 제주 썬호텔 站台，准备坐约 ${minToHHMM(d.t)} 的 600 路！`;
+    }
+
+    result.active = active;
+    cascadeCache[day.id] = result;
+    return result;
   }
 
   function getLegOverride(dayId, legId) {
-    const plan = getDayPlan(dayId);
-    return plan && plan.legs[legId] ? plan.legs[legId] : null;
+    const day = DATA.days.find((d) => d.id === dayId);
+    if (!day) return null;
+    const live = getDayLive(dayId);
+    const alt = live.alt ? LIVE_ALT[dayId] : null;
+    if (alt && alt.skip.includes(legId)) return { skip: true };
+    const r = resolveDay(day).legs[legId];
+    if (alt && alt.promote === legId) return Object.assign({ promote: true }, r || {});
+    if (!r || (!r.cascaded && !(alt && alt.legs[legId]))) return null;
+    return r;
   }
 
   function isLegSkipped(dayId, legId) {
@@ -1148,7 +1425,7 @@
     return Boolean(ov && ov.skip);
   }
 
-  // Effective {s,e,x} for a leg under the chosen scenario
+  // Effective {s,e,x} for a leg after the cascade
   function effTime(day, leg) {
     const pt = parseTime(leg.time);
     const ov = getLegOverride(day.id, leg.id);
@@ -1170,90 +1447,119 @@
     return m ? Number(m[1]) * 60 + Number(m[2]) : null;
   }
 
-  // A checkpoint is "passed" when today is that day, its departure time is
-  // behind us, and the leg that should get us there is not yet ticked.
-  function getPassedChecks(day, plan) {
-    if (!plan || !plan.checks || !plan.checks.length) return [];
-    const seoul = getSeoulNow();
-    if (seoul.date !== day.date) return [];
-    return plan.checks.filter((c) => {
-      const t = hhmmToMin(c.t);
-      return t != null && seoul.minutes > t && !state.completed[c.after];
+  // Compact one-line live-log bar inside an expanded card
+  function renderLiveBarHtml(day, leg) {
+    const segs = getLegSegs(day.id, leg.id);
+    if (!segs) return '';
+    const live = getDayLive(day.id);
+    const resolved = resolveDay(day).legs[leg.id];
+    const segRes = resolved ? resolved.segRes : [];
+    const btn = (action, idx, label, cls, extra = '') =>
+      `<button type="button" class="live-chip ${cls}" data-live="${action}" data-live-leg="${escapeHtml(leg.id)}" data-live-seg="${idx}"${extra}>${label}</button>`;
+    const groups = segs.map((seg, i) => {
+      const r = segRes[i] || {};
+      const rec = live[`${leg.id}#${i}`] || null;
+      const chips = [];
+      if (seg.k === 'ride') {
+        const cands = rideCands(seg);
+        const shown = cands.filter((c) => {
+          if (rec && rec.pick && hhmmToMin(rec.pick) === c.t) return true;
+          if (r.after != null && c.t <= r.after) return false; // explicitly missed: hide to keep the bar short
+          return c.tag === 't' || (r.dep && r.dep.t === c.t);
+        });
+        shown.forEach((c) => {
+          const isPick = rec && rec.pick && hhmmToMin(rec.pick) === c.t;
+          const isAuto = !isPick && r.dep && r.dep.t === c.t && !(rec && rec.taxi);
+          const gone = !isPick && !isAuto && ((r.after != null && c.t <= r.after) || (r.minDep != null && c.t < r.minDep));
+          const plate = c.p && /\d/.test(c.p) ? ` <b>${escapeHtml(c.p)}</b>` : '';
+          const est = c.tag === 'e' ? '<i>估</i>' : '';
+          chips.push(btn('pick', i, `${minToHHMM(c.t)}${plate}${est}`, `${isPick ? 'is-on' : ''} ${isAuto ? 'is-auto' : ''} ${gone ? 'is-gone' : ''}`, ` data-live-t="${minToHHMM(c.t)}" data-live-p="${escapeHtml(c.p && /\d/.test(c.p) ? ` ${c.p}` : '')}"`));
+        });
+        if (r.dep && !(rec && rec.pick)) chips.push(btn('miss', i, '没赶上', 'is-miss', ` data-live-t="${minToHHMM(r.dep.t)}"`));
+        if (seg.taxi) chips.push(btn('taxi', i, '打车', rec && rec.taxi ? 'is-on' : ''));
+      } else {
+        chips.push(btn('end', i, rec && rec.end ? `✓ ${escapeHtml(rec.end)} 结束` : '✓ 刚结束', rec && rec.end ? 'is-on' : ''));
+        chips.push(btn('late', i, rec && rec.late ? `+${rec.late}m` : '+15m', rec && rec.late ? 'is-on' : ''));
+        if (seg.alt) chips.push(btn('alt', i, live.alt ? '✓ 封路备选' : '封路→备选', live.alt ? 'is-on' : ''));
+      }
+      if (rec) chips.push(btn('undo', i, '↺', 'is-undo', ' aria-label="撤销这段实况"'));
+      const passed = r.passed ? '<em class="live-passed">已过</em>' : '';
+      return `<span class="live-grp"><span class="live-lbl">${escapeHtml(seg.label)}${passed}</span>${chips.join('')}</span>`;
     });
+    return `<div class="live-bar" data-stop-prop="true" aria-label="实况记录：点实际坐上的班次，或没赶上 / 刚结束">${groups.join('<span class="live-sep"></span>')}</div>`;
   }
 
-  function renderPlanBannerHtml(day) {
-    const cfg = DAY_PLANS[day.id];
-    if (!cfg) return '';
-    const plan = getDayPlan(day.id);
-    const passed = getPassedChecks(day, plan);
-    if (!passed.length) return '';
-    const c = passed[passed.length - 1];
-    const fbOpt = c.fb ? cfg.options.find((o) => o.id === c.fb) : null;
-    const action = fbOpt
-      ? `<button type="button" class="plan-banner-btn" data-pick-plan="${escapeHtml(day.id)}:${escapeHtml(fbOpt.id)}">切到「${escapeHtml(fbOpt.label)}」</button>`
-      : '';
-    return `<div class="plan-banner gate level-critical" data-stop-prop="true">⏱ ${escapeHtml(c.msg)}${c.tip ? `：${escapeHtml(c.tip)}` : '，若还没上车：'}${action}</div>`;
-  }
-
-  function updatePlanBanner(day) {
-    const box = document.getElementById('plan-banner-slot');
-    if (box) box.innerHTML = renderPlanBannerHtml(day);
-  }
-
-  function closePlanPicker() {
-    const el = document.getElementById('plan-picker');
-    if (el) el.remove();
-  }
-
-  function openPlanPicker(dayId) {
-    const cfg = DAY_PLANS[dayId];
-    const day = DATA.days.find((d) => d.id === dayId);
-    if (!cfg || !day) return;
-    closePlanPicker();
-    const cur = getDayPlan(dayId);
-    const seoul = getSeoulNow();
-    const optsHtml = cfg.options
-      .map((o) => {
-        const passed = seoul.date === day.date ? getPassedChecks(day, o).filter((c) => c.fb) : [];
-        return `
-          <button type="button" class="plan-opt ${o.id === cur.id ? 'is-current' : ''} ${passed.length ? 'is-passed' : ''}" data-pick-plan="${escapeHtml(dayId)}:${escapeHtml(o.id)}">
-            <span class="plan-opt-label">${o.id === cur.id ? '● ' : ''}${escapeHtml(o.label)}</span>
-            <span class="plan-opt-sub">${escapeHtml(o.sub)}</span>
-            ${passed.length ? `<span class="plan-opt-warn">⏱ ${escapeHtml(passed[0].msg)}</span>` : ''}
-          </button>`;
-      })
-      .join('');
-    const el = document.createElement('div');
-    el.id = 'plan-picker';
-    el.className = 'plan-picker';
-    el.innerHTML = `
-      <div class="plan-picker-card" role="dialog" aria-label="${escapeHtml(cfg.title)}">
-        <div class="plan-picker-head">
-          <b>${escapeHtml(cfg.title)}</b>
-          <button type="button" class="plan-picker-close" data-close-plan="true" aria-label="关闭">×</button>
-        </div>
-        <div class="plan-picker-list">${optsHtml}</div>
-        <div class="plan-picker-foot"><span class="tt-tag is-t">班次</span> 真实时刻表 · <span class="tt-tag is-e">估</span> 估算（游玩 / 车程）</div>
-      </div>`;
-    document.body.appendChild(el);
-  }
-
-  function pickDayPlan(dayId, optId) {
-    const cfg = DAY_PLANS[dayId];
-    if (!cfg) return;
-    const opt = cfg.options.find((o) => o.id === optId);
-    if (!opt) return;
-    dayPlanMap[dayId] = optId;
-    savePlanMap(dayPlanMap);
-    closePlanPicker();
+  function applyLiveAction(el) {
     const day = getActiveDay();
-    if (day && day.id === dayId) {
-      renderMobileBars(day);
-      renderDayOverview(day);
-      renderLegs(day);
+    if (!day) return;
+    const action = el.dataset.live;
+    const legId = el.dataset.liveLeg;
+    const key = `${legId}#${el.dataset.liveSeg}`;
+    if (!liveMap[day.id]) liveMap[day.id] = {};
+    const dl = liveMap[day.id];
+    const cur = dl[key] || null;
+    const nowHHMM = minToHHMM(getSeoulNow().minutes);
+    let msg = '';
+    if (action === 'pick') {
+      if (cur && cur.pick === el.dataset.liveT) {
+        delete dl[key];
+        msg = '已撤销';
+      } else {
+        dl[key] = { pick: el.dataset.liveT };
+        msg = `已记录：坐上 ${el.dataset.liveT}${el.dataset.liveP || ''}，后续已级联重排`;
+      }
+    } else if (action === 'miss') {
+      dl[key] = { after: el.dataset.liveT, at: nowHHMM };
+      msg = `已记录：没赶上 ${el.dataset.liveT}，顺延到下一班`;
+    } else if (action === 'taxi') {
+      if (cur && cur.taxi) delete dl[key];
+      else dl[key] = { taxi: true, at: nowHHMM };
+      msg = cur && cur.taxi ? '已撤销' : '已记录：改打车，后续已重排';
+    } else if (action === 'end') {
+      if (cur && cur.end) delete dl[key];
+      else dl[key] = { end: nowHHMM };
+      msg = cur && cur.end ? '已撤销' : `已记录：${nowHHMM} 结束，后续已重排`;
+    } else if (action === 'late') {
+      const late = (cur && cur.late ? cur.late : 0) + 15;
+      dl[key] = { late: late > 60 ? 15 : late };
+      msg = `已记录：本段顺延 +${dl[key].late} 分`;
+    } else if (action === 'alt') {
+      if (dl.alt) delete dl.alt;
+      else dl.alt = true;
+      msg = dl.alt ? '已切换：1100 封路备选' : '已恢复上山方案';
+    } else if (action === 'undo') {
+      delete dl[key];
+      msg = '已撤销这段实况';
     }
-    showToast(`已切换：${opt.label}`);
+    if (!Object.keys(dl).length) delete liveMap[day.id];
+    saveLiveMap();
+    rerenderLive(day);
+    if (msg) showToast(msg);
+  }
+
+  function rerenderLive(day) {
+    const scroller = document.getElementById('panel-scroll-body');
+    const top = scroller ? scroller.scrollTop : 0;
+    renderMobileBars(day);
+    renderDayOverview(day);
+    renderLegs(day);
+    if (scroller) scroller.scrollTop = top;
+  }
+
+  let liveResetArmed = 0;
+  function handleLiveReset(btn) {
+    const dayId = btn.dataset.liveReset;
+    if (Date.now() - liveResetArmed > 3000) {
+      liveResetArmed = Date.now();
+      btn.textContent = '再点一次重置';
+      return;
+    }
+    liveResetArmed = 0;
+    delete liveMap[dayId];
+    saveLiveMap();
+    const day = getActiveDay();
+    if (day) rerenderLive(day);
+    showToast('已重置为原计划');
   }
 
   function formatLegFare(leg) {
@@ -1435,7 +1741,7 @@
     const container = document.getElementById('legs-container');
     if (!container) return;
 
-    container.innerHTML = `<div id="plan-banner-slot">${renderPlanBannerHtml(day)}</div>` + day.legs
+    container.innerHTML = day.legs
       .map((leg) => {
         const color = getModeColor(leg.mode);
         const isActive = leg.id === state.activeLegId;
@@ -1449,7 +1755,7 @@
         const dispE = eff.e;
         const ttTag = (kind) => (kind ? `<span class="tt-tag is-${kind}">${kind === 't' ? '班次' : '估'}</span>` : '');
         const planNoteHtml = ov && (ov.note || ov.skip)
-          ? `<div class="plan-note">${ov.skip ? '本方案不走这一段（已切换备选）' : `方案：${escapeHtml(ov.note)}`}</div>`
+          ? `<div class="plan-note">${ov.skip ? '封路备选：不走这一段' : `实况重排：${escapeHtml(ov.note)}`}</div>`
           : '';
         const plate = effPlate(day, leg);
         const isTextPlate = !/\d/.test(plate);
@@ -1497,6 +1803,7 @@
                 <span class="lh-end">${dispE ? `– ${escapeHtml(dispE)}` : ''}${ov && ov.e ? ttTag(ov.et) : ''}${eff.x ? ` ${escapeHtml(eff.x)}` : ''}${sChanged ? ` <em class="lh-orig">原 ${escapeHtml(pt.s)}</em>` : ''}</span>
                 <span class="lh-st ${statusInfo.cls}" data-leg-status="${escapeHtml(leg.id)}">${escapeHtml(statusInfo.text)}</span>
               </div>
+              ${renderLiveBarHtml(day, leg)}
               ${planNoteHtml}
               ${ov && ov.warn ? `<div class="gate level-critical">${escapeHtml(ov.warn)}</div>` : ''}
               ${leg.optionTag ? `<div class="lh-opt">${escapeHtml(leg.optionTag)}</div>` : ''}
@@ -1714,9 +2021,9 @@
   }
 
   function applyLegDoneUI(legId, isDone) {
+    cascadeCache = {};
     const day = getActiveDay();
     renderOverallProgress();
-    updatePlanBanner(day);
     renderMobileBars(day);
     renderDayOverview(day);
 
@@ -1805,6 +2112,7 @@
   }
 
   function refreshTimeState() {
+    cascadeCache = {};
     const day = getActiveDay();
     if (!day) return;
     renderDayTabs();
@@ -1823,7 +2131,6 @@
       renderMobileBars(day);
       renderDayOverview(day);
     }
-    updatePlanBanner(day);
   }
 
   function setSheetState(nextState) {
@@ -2092,7 +2399,7 @@
 
     dragZone.addEventListener('pointerdown', (e) => {
       if (!isMobileViewport()) return;
-      if (e.target.closest('[data-jump-now], [data-open-plan]')) return;
+      if (e.target.closest('[data-jump-now], [data-live-reset]')) return;
       markInteraction();
 
       pointerId = e.pointerId;
@@ -2620,21 +2927,16 @@
     selectDay(initialDayId);
     setInterval(refreshTimeState, 60000);
     document.addEventListener('click', (e) => {
-      const openBtn = e.target.closest('[data-open-plan]');
-      if (openBtn) {
+      const liveBtn = e.target.closest('[data-live]');
+      if (liveBtn) {
         e.stopPropagation();
-        openPlanPicker(openBtn.dataset.openPlan);
+        applyLiveAction(liveBtn);
         return;
       }
-      const pickBtn = e.target.closest('[data-pick-plan]');
-      if (pickBtn) {
+      const resetBtn = e.target.closest('[data-live-reset]');
+      if (resetBtn) {
         e.stopPropagation();
-        const [dId, oId] = pickBtn.dataset.pickPlan.split(':');
-        pickDayPlan(dId, oId);
-        return;
-      }
-      if (e.target.closest('[data-close-plan]') || e.target.id === 'plan-picker') {
-        closePlanPicker();
+        handleLiveReset(resetBtn);
       }
     });
   }

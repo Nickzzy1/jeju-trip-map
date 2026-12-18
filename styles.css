@@ -2292,6 +2292,45 @@ a {
   line-height: 1.45;
 }
 .leg-card.is-skipped { opacity: 0.55; }
+
+/* ui10: in-card live log chips */
+.live-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0 4px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.live-bar::-webkit-scrollbar { display: none; }
+.live-grp { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.live-sep { width: 1px; height: 18px; background: rgba(15, 23, 42, 0.15); flex-shrink: 0; margin: 0 2px; }
+.live-lbl { font-size: 11px; color: #64748b; font-weight: 600; margin-right: 1px; }
+.live-passed { font-style: normal; color: #b91c1c; margin-left: 3px; }
+.live-chip {
+  flex-shrink: 0;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  background: #fff;
+  color: #334155;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  min-height: 28px;
+}
+.live-chip b { font-weight: 700; }
+.live-chip i { font-style: normal; font-size: 10px; color: #64748b; margin-left: 2px; }
+.live-chip.is-auto { border: 1px dashed #2563eb; color: #1d4ed8; }
+.live-chip.is-on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.live-chip.is-on i { color: #dbeafe; }
+.live-chip.is-gone { color: #94a3b8; text-decoration: line-through; }
+.live-chip.is-miss { color: #b45309; border-color: #f59e0b; }
+.live-chip.is-undo { padding: 4px 7px; color: #64748b; }
 .plan-banner { margin: 0 0 8px; }
 .plan-banner-btn {
   display: block;
