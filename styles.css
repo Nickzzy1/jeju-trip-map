@@ -785,6 +785,10 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
+.rd-dur.clamp1 {
+  display: -webkit-box;
+}
+
 /* Action Buttons Row (all 44px height, 8px gap) */
 .act {
   display: grid;
@@ -865,7 +869,14 @@ a {
 .leg-subtabs {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.leg-subtabs::-webkit-scrollbar {
+  display: none;
 }
 
 .subtab-btn {
@@ -2396,3 +2407,127 @@ a {
 .plan-opt-sub { font-size: 12px; color: #475569; font-variant-numeric: tabular-nums; }
 .plan-opt-warn { font-size: 12px; color: #b91c1c; }
 .plan-picker-foot { margin-top: 10px; font-size: 11px; color: #64748b; }
+
+/* ui12: Curated Cafes & Intermediate Waypoints (collapsed subtabs, >=44px touch targets) */
+.spot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.spot-card {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.spot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.spot-tag {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #E2E8F0;
+  color: var(--basalt);
+}
+
+.spot-hours {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.spot-title {
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 700;
+  color: var(--basalt);
+}
+
+.spot-sub {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-2);
+}
+
+.spot-budget {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--warn);
+  font-variant-numeric: tabular-nums;
+}
+
+.spot-line {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--basalt);
+}
+
+.spot-line.is-tip {
+  color: var(--ink-2);
+}
+
+.spot-addr {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.spot-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr 44px;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.spot-nav-btn,
+.spot-copy-btn {
+  appearance: none;
+  min-height: 44px;
+  border-radius: var(--r-m);
+  border: 1px solid var(--line-2);
+  background: var(--card);
+  color: var(--basalt);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform var(--t-fast) var(--ease);
+}
+
+.spot-nav-btn.is-naver {
+  background: var(--basalt);
+  border-color: var(--basalt);
+  color: #FFFFFF;
+}
+
+.spot-nav-btn:active,
+.spot-copy-btn:active {
+  transform: scale(0.98);
+}
+
+.spot-copy-btn {
+  width: 44px;
+  padding: 0;
+  color: var(--ink-2);
+}

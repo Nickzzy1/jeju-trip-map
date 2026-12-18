@@ -278,6 +278,13 @@
     return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(`${b.lat},${b.lng}`)}&destination=${encodeURIComponent(`${destLat},${destLng}`)}&travelmode=${encodeURIComponent(modeMeta.googleMode)}`;
   }
 
+  function buildGooglePlaceUrl(lat, lng, travelMode = 'walking') {
+    if (typeof lat === 'number' && typeof lng === 'number') {
+      return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}&travelmode=${encodeURIComponent(travelMode || 'walking')}`;
+    }
+    return 'https://www.google.com/maps/';
+  }
+
   function isMobileViewport() {
     return window.innerWidth < 900;
   }
@@ -1012,7 +1019,7 @@
       ]
     },
     day3: {
-      'd3-leg1': [{ k: 'stay', label: '早餐+退房', dur: 75 }],
+      'd3-leg1': [{ k: 'stay', label: '退房+早餐+打车', dur: 60 }],
       'd3-leg2': [{
         k: 'ride', label: '202 去涯月', buf: 5, ride: 39, p: '202',
         deps: [{ t: '09:43', a: '10:22' }, { t: '10:03' }],
@@ -1581,10 +1588,14 @@
 
   function renderLegSubtabs(leg) {
     const openTab = state.openSubtabByLeg[leg.id] || null;
+    const hasCafes = Array.isArray(leg.cafes) && leg.cafes.length > 0;
+    const hasWaypoints = Array.isArray(leg.waypoints) && leg.waypoints.length > 0;
     const hasDining = Array.isArray(leg.dining) && leg.dining.length > 0;
     const hasGuide = Boolean(leg.guide);
 
     const tabs = [{ key: 'details', label: '细节' }];
+    if (hasCafes) tabs.push({ key: 'cafes', label: `咖啡 ${leg.cafes.length}` });
+    if (hasWaypoints) tabs.push({ key: 'waypoints', label: `导航 ${leg.waypoints.length}` });
     if (hasDining) tabs.push({ key: 'dining', label: `点菜 ${leg.dining.length}` });
     if (hasGuide) tabs.push({ key: 'guide', label: '讲解' });
 
@@ -1727,10 +1738,101 @@
       `;
     }
 
+    // Curated Cafes panel (Aewol Handam -> Gwakji)
+    let cafesPanelHtml = '';
+    if (hasCafes) {
+      const cafesHtml = leg.cafes
+        .map((c) => {
+          const naverUrl = buildNaverMapUrl(`${c.nameKo} ${c.addressKo || ''}`.trim());
+          const googleUrl = buildGooglePlaceUrl(c.lat, c.lng, 'walking');
+          const coordText =
+            typeof c.lat === 'number' && typeof c.lng === 'number'
+              ? `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}`
+              : '';
+          return `
+            <div class="spot-card">
+              <div class="spot-head">
+                <span class="spot-tag">${escapeHtml(c.tag)}</span>
+                <span class="spot-hours">${escapeHtml(c.hours)}</span>
+              </div>
+              <div class="spot-title">${escapeHtml(c.nameZh)}</div>
+              <div class="spot-sub" lang="ko">${escapeHtml(c.nameKo)} <span class="en-sub">· ${escapeHtml(c.nameEn)}</span></div>
+              <div class="spot-budget">${escapeHtml(c.budget)}</div>
+              <div class="spot-line"><b>招牌必点：</b>${escapeHtml(c.signature)}</div>
+              <div class="spot-line is-tip"><b>避坑提示：</b>${escapeHtml(c.pitfall)}</div>
+              <div class="spot-addr" lang="ko">${escapeHtml(c.addressKo)}${coordText ? ` · ${escapeHtml(coordText)}` : ''}</div>
+              <div class="spot-actions">
+                <a class="spot-nav-btn is-naver" href="${escapeHtml(naverUrl)}" target="_blank" rel="noopener noreferrer">Naver 导航</a>
+                <a class="spot-nav-btn is-google" href="${escapeHtml(googleUrl)}" target="_blank" rel="noopener noreferrer">Google 导航</a>
+                <button type="button" class="spot-copy-btn" data-copy-ko="${escapeHtml(c.nameKo)}" aria-label="复制韩文店名">${SVG_COPY}</button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      cafesPanelHtml = `
+        <div
+          role="tabpanel"
+          class="subtab-panel"
+          id="panel-${escapeHtml(leg.id)}-cafes"
+          aria-labelledby="tab-${escapeHtml(leg.id)}-cafes"
+          ${openTab === 'cafes' ? '' : 'hidden'}
+        >
+          <div class="spot-list">${cafesHtml}</div>
+        </div>
+      `;
+    }
+
+    // Intermediate Waypoints panel (1-tap Naver + Google navigation)
+    let waypointsPanelHtml = '';
+    if (hasWaypoints) {
+      const wpsHtml = leg.waypoints
+        .map((w) => {
+          const naverUrl = buildNaverMapUrl(w.nameKo);
+          const googleUrl = buildGooglePlaceUrl(w.lat, w.lng, w.travelMode || 'walking');
+          const coordText =
+            typeof w.lat === 'number' && typeof w.lng === 'number'
+              ? `${w.lat.toFixed(5)}, ${w.lng.toFixed(5)}`
+              : '';
+          return `
+            <div class="spot-card is-compact">
+              <div class="spot-head">
+                <span class="spot-tag">${escapeHtml(w.tag)}</span>
+              </div>
+              <div class="spot-title">${escapeHtml(w.nameZh)}</div>
+              <div class="spot-sub" lang="ko">${escapeHtml(w.nameKo)}${w.nameEn ? ` <span class="en-sub">· ${escapeHtml(w.nameEn)}</span>` : ''}</div>
+              ${w.note ? `<div class="spot-line">${escapeHtml(w.note)}</div>` : ''}
+              <div class="spot-addr" lang="ko">${escapeHtml(w.addressKo || '')}${coordText ? ` · ${escapeHtml(coordText)}` : ''}</div>
+              <div class="spot-actions">
+                <a class="spot-nav-btn is-naver" href="${escapeHtml(naverUrl)}" target="_blank" rel="noopener noreferrer">Naver 导航</a>
+                <a class="spot-nav-btn is-google" href="${escapeHtml(googleUrl)}" target="_blank" rel="noopener noreferrer">Google 导航</a>
+                <button type="button" class="spot-copy-btn" data-copy-ko="${escapeHtml(w.nameKo)}" aria-label="复制韩文地名">${SVG_COPY}</button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      waypointsPanelHtml = `
+        <div
+          role="tabpanel"
+          class="subtab-panel"
+          id="panel-${escapeHtml(leg.id)}-waypoints"
+          aria-labelledby="tab-${escapeHtml(leg.id)}-waypoints"
+          ${openTab === 'waypoints' ? '' : 'hidden'}
+        >
+          <div class="spot-list">${wpsHtml}</div>
+        </div>
+      `;
+    }
+
     return `
       <div class="leg-subtabs-wrap" data-stop-prop="true">
         <div class="leg-subtabs" role="tablist" aria-label="行程详情页签">${tabButtonsHtml}</div>
         ${detailsPanelHtml}
+        ${cafesPanelHtml}
+        ${waypointsPanelHtml}
         ${diningPanelHtml}
         ${guidePanelHtml}
       </div>
