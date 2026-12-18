@@ -1019,37 +1019,38 @@
       ]
     },
     day3: {
-      'd3-leg1': [{ k: 'stay', label: '退房+早餐+打车', dur: 60 }],
+      'd3-leg1': [{ k: 'stay', label: '退房+早餐+打车', dur: 55 }],
       'd3-leg2': [{
         k: 'ride', label: '202 去涯月', buf: 5, ride: 39, p: '202',
-        deps: [{ t: '09:43', a: '10:22' }, { t: '10:03' }],
-        every: { step: 20, until: '12:00' }
+        deps: [{ t: '10:43', a: '11:22' }, { t: '11:03', a: '11:42' }],
+        every: { step: 20, until: '13:00' }
       }],
-      'd3-leg3': [{ k: 'stay', label: '徒步+咖啡', gap: 3, dur: 95, min: 75, snap: true }],
+      'd3-leg3': [{ k: 'stay', label: '徒步+咖啡', gap: 0, dur: 83, min: 60, snap: true }],
       'd3-leg4': [
         {
-          k: 'ride', label: '202 去挟才', buf: 9, ride: 26, p: '202',
-          deps: [{ t: '12:09', a: '12:35' }],
-          every: { step: 20, until: '14:30' }
+          k: 'ride', label: '202 去挟才', buf: 4, ride: 26, p: '202',
+          deps: [{ t: '12:49', a: '13:15' }, { t: '13:09', a: '13:35' }],
+          every: { step: 20, until: '15:00' }
         },
-        { k: 'stay', label: '午餐+海滩', dur: 100, min: 50, snap: true }
+        { k: 'stay', label: '午餐+海滩/溶洞', dur: 125, min: 60, snap: true }
       ],
       'd3-leg5': [
         {
-          k: 'ride', label: '202 回程', buf: 9, ride: 65, p: '202', taxi: 35,
-          deps: [{ t: '14:24' }, { t: '14:39' }, { t: '14:54' }],
-          noneMsg: '14:54 之后的 202 未核实：直接打车回 Hotel Elin（约 35 分钟）取行李'
+          k: 'ride', label: '202 回程', buf: 4, ride: 65, p: '202', taxi: 35,
+          deps: [{ t: '15:24', a: '16:29' }, { t: '15:39', a: '16:44' }],
+          noneMsg: '15:39 之后的 202 赶不上 17:27 600 路（15:54 来不及）：最晚 16:15 直接打车回 Hotel Elin 取行李（约 35 分钟）'
         },
-        { k: 'stay', label: '打车取行李', dur: 16 }
+        { k: 'stay', label: '打车取行李+到站', dur: 26 }
       ],
       'd3-leg6': [
         {
           k: 'ride', label: '600 去西归浦', buf: 12, p: '600', taxi: 55,
-          deps: [{ t: '16:37', a: '18:06' }, { t: '17:27', a: '18:56' }],
-          noneMsg: '17:27 之后的 600 未核实：直接叫车（Kakao T）去 Hotel Yeon（约 55 分钟）'
+          deps: [{ t: '17:27', a: '18:56' }, { t: '18:17', a: '19:46' }],
+          noneMsg: '18:17 之后的 600 未核实：直接叫车（Kakao T）去 Hotel Yeon（约 55 分钟，前台开到 22:00）'
         },
-        { k: 'stay', label: '步行到酒店+晚餐', dur: 54 }
-      ]
+        { k: 'stay', label: '步行入住 Hotel Yeon', dur: 9 }
+      ],
+      'd3-leg7': [{ k: 'stay', label: '西归浦黑猪肉晚餐', gap: 15, dur: 100 }]
     },
     day5: {
       'd5-leg1': [{ k: 'stay', label: '办公', dur: 300 }],
