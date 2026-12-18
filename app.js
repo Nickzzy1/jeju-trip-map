@@ -757,13 +757,16 @@
         ? '<button type="button" class="dayline-jump" data-jump-now="true">回到下一程</button>'
         : `<span class="dayline-right">${progress.done} / ${progress.total}</span>`;
       // P1 #4: Temp shrinks/ellipsizes first, sunset ALWAYS fully visible
+      const delayMins = getDayDelay(day.id);
+      const delayText = delayMins === 0 ? '准点' : (delayMins > 0 ? `+${delayMins}m` : `${delayMins}m`);
+      const delayBtn = `<button type="button" class="delay-pill ${delayMins !== 0 ? 'is-shifted' : ''}" data-cycle-delay="${escapeHtml(day.id)}" title="点击顺延/调整当天剩余时间">${delayText}</button>`;
       dayline.innerHTML = `
         <span class="dayline-main">
           <b>${escapeHtml(day.weekday)}</b>
           <span class="dayline-temp">${escapeHtml(w.temp)}</span>
           <span class="dayline-sunset">日落 ${escapeHtml(w.sunset)}</span>
         </span>
-        ${rightHtml}
+        <span class="dayline-actions">${delayBtn}${rightHtml}</span>
       `;
     }
 
@@ -942,6 +945,82 @@
     const en = KO_TO_EN[ko];
     if (!en || state.hideEn) return escapeHtml(ko);
     return `${escapeHtml(ko)} <span class="en-sub">· ${escapeHtml(en)}</span>`;
+  }
+
+  const DELAY_STEPS = [0, 15, 30, 45, 60, -15];
+  const HARD_CUTOFFS = {
+    'd2-leg3': { maxEndMin: 16 * 60 + 30, label: '16:30 前必须离岛（冬季末班船 17:00）' },
+    'd2-leg4': { maxEndMin: 16 * 60 + 45, label: '16:45 前须出园（赶 16:55 的 111 路 & 17:26 日落）' },
+    'd3-leg5': { maxStartMin: 15 * 60, label: '15:00 前必须离开挟才（赶 16:37 的 600 路）' },
+    'd5-leg3': { maxEndMin: 16 * 60, label: '16:00 前须站南行站台（冬季末班 240 约 16:08）' },
+    'd6-leg1': { maxStartMin: 7 * 60 + 15, label: '最晚 07:15 到站台赶 07:25 的 600 路' }
+  };
+
+  function loadDelayMap() {
+    try {
+      const raw = localStorage.getItem('jeju_day_delay_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveDelayMap(mapObj) {
+    try {
+      localStorage.setItem('jeju_day_delay_v1', JSON.stringify(mapObj));
+    } catch (e) {}
+  }
+
+  const dayDelayMap = loadDelayMap();
+
+  function getDayDelay(dayId) {
+    return Number(dayDelayMap[dayId] || 0);
+  }
+
+  function shiftHHMM(hhmm, deltaMins) {
+    if (!hhmm || !deltaMins) return hhmm;
+    const m = String(hhmm).match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return hhmm;
+    let total = Number(m[1]) * 60 + Number(m[2]) + deltaMins;
+    total = Math.max(0, Math.min(23 * 60 + 59, total));
+    const h = String(Math.floor(total / 60)).padStart(2, '0');
+    const mn = String(total % 60).padStart(2, '0');
+    return `${h}:${mn}`;
+  }
+
+  function hhmmToMin(hhmm) {
+    const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  }
+
+  function getCutoffWarning(leg, shiftedStart, shiftedEnd) {
+    const rule = HARD_CUTOFFS[leg.id];
+    if (!rule) return '';
+    const sMin = hhmmToMin(shiftedStart);
+    const eMin = hhmmToMin(shiftedEnd);
+    if (rule.maxEndMin != null && eMin != null && eMin > rule.maxEndMin) {
+      return `顺延后预计 ${shiftedEnd} 结束，超出红线：${rule.label}，建议压缩停留！`;
+    }
+    if (rule.maxStartMin != null && sMin != null && sMin > rule.maxStartMin) {
+      return `顺延后预计 ${shiftedStart} 出发，超出红线：${rule.label}，建议提前走或打车！`;
+    }
+    return '';
+  }
+
+  function cycleDayDelay(dayId) {
+    const cur = getDayDelay(dayId);
+    const idx = DELAY_STEPS.indexOf(cur);
+    const next = DELAY_STEPS[(idx + 1) % DELAY_STEPS.length];
+    dayDelayMap[dayId] = next;
+    saveDelayMap(dayDelayMap);
+    const day = getActiveDay();
+    if (day) {
+      renderMobileBars(day);
+      renderDesktopHeader(day);
+      renderTimeline(day);
+    }
+    const label = next === 0 ? '已恢复原定准点计划' : `当天未完成段落已整体${next > 0 ? '顺延 +' : '提前 '}${next} 分钟`;
+    showToast(label);
   }
 
   function formatLegFare(leg) {
@@ -1129,6 +1208,10 @@
         const isActive = leg.id === state.activeLegId;
         const isDone = Boolean(state.completed[leg.id]);
         const pt = parseTime(leg.time);
+        const delayMins = !isDone ? getDayDelay(day.id) : 0;
+        const dispS = delayMins ? shiftHHMM(pt.s, delayMins) : pt.s;
+        const dispE = delayMins && pt.e ? shiftHHMM(pt.e, delayMins) : pt.e;
+        const cutoffWarn = delayMins ? getCutoffWarning(leg, dispS, dispE) : '';
         const plate = plateOf(leg);
         const isTextPlate = !/\d/.test(plate);
         const startZh = dedupe(leg.boarding.zhName, leg.boarding.koName);
@@ -1158,7 +1241,7 @@
               aria-expanded="${isActive ? 'true' : 'false'}"
               data-select-leg="${escapeHtml(leg.id)}"
             >
-              <span class="leg-row-time">${escapeHtml(pt.s)}</span>
+              <span class="leg-row-time ${delayMins ? 'is-shifted' : ''}">${escapeHtml(dispS)}</span>
               <span class="plate is-compact ${isTextPlate ? 'is-text' : ''}">${escapeHtml(plate)}</span>
               <span class="leg-row-title clamp2">${escapeHtml(endZh)}</span>
               ${rowRightHtml}
@@ -1166,10 +1249,11 @@
 
             <div class="leg-full">
               <div class="lh">
-                <time>${escapeHtml(pt.s)}</time>
-                <span class="lh-end">${pt.e ? `– ${escapeHtml(pt.e)}` : ''}${pt.x ? ` ${escapeHtml(pt.x)}` : ''}</span>
+                <time class="${delayMins ? 'is-shifted' : ''}">${escapeHtml(dispS)}</time>
+                <span class="lh-end">${dispE ? `– ${escapeHtml(dispE)}` : ''}${pt.x ? ` ${escapeHtml(pt.x)}` : ''}${delayMins ? ` <em class="lh-orig">原 ${escapeHtml(pt.s)}</em>` : ''}</span>
                 <span class="lh-st ${statusInfo.cls}" data-leg-status="${escapeHtml(leg.id)}">${escapeHtml(statusInfo.text)}</span>
               </div>
+              ${cutoffWarn ? `<div class="gate level-critical">${escapeHtml(cutoffWarn)}</div>` : ''}
               ${leg.optionTag ? `<div class="lh-opt">${escapeHtml(leg.optionTag)}</div>` : ''}
 
               <div class="tl">
@@ -2288,6 +2372,13 @@
     const initialDayId = detectInitialDayId();
     selectDay(initialDayId);
     setInterval(refreshTimeState, 60000);
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-cycle-delay]');
+      if (btn) {
+        e.stopPropagation();
+        cycleDayDelay(btn.dataset.cycleDelay);
+      }
+    });
   }
 
   if (document.readyState === 'loading') {

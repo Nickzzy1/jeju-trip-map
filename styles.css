@@ -2229,3 +2229,42 @@ a {
   color: #b45309;
   font-variant-numeric: tabular-nums;
 }
+
+/* Delay-Shift Pill & Shifted Time Highlight */
+.dayline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.delay-pill {
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  background: #ffffff;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.delay-pill.is-shifted {
+  background: #fef3c7;
+  border-color: #d97706;
+  color: #b45309;
+}
+
+.lh time.is-shifted,
+.leg-row-time.is-shifted {
+  color: #b45309;
+}
+
+.lh-orig {
+  font-style: normal;
+  font-size: 11px;
+  color: #94a3b8;
+  margin-left: 4px;
+}
