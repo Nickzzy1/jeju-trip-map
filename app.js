@@ -1016,8 +1016,8 @@
     const day = getActiveDay();
     if (day) {
       renderMobileBars(day);
-      renderDesktopHeader(day);
-      renderTimeline(day);
+      renderDayOverview(day);
+      renderLegs(day);
     }
     const label = next === 0 ? '已恢复原定准点计划' : `当天未完成段落已整体${next > 0 ? '顺延 +' : '提前 '}${next} 分钟`;
     showToast(label);
@@ -1845,7 +1845,7 @@
 
     dragZone.addEventListener('pointerdown', (e) => {
       if (!isMobileViewport()) return;
-      if (e.target.closest('[data-jump-now]')) return;
+      if (e.target.closest('[data-jump-now], [data-cycle-delay]')) return;
       markInteraction();
 
       pointerId = e.pointerId;
