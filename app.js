@@ -944,6 +944,23 @@
     return `${escapeHtml(ko)} <span class="en-sub">· ${escapeHtml(en)}</span>`;
   }
 
+  function formatLegFare(leg) {
+    const raw = (leg && leg.alighting && leg.alighting.fare) ? String(leg.alighting.fare).trim() : '';
+    if (!raw) return '';
+    if (/免费|0 KRW/.test(raw)) return '免费';
+    if (raw.includes('¥')) return raw;
+    // Append quick RMB approx (~1 CNY = 200 KRW) for pure KRW fares
+    const nums = [...raw.matchAll(/(\d[\d,]*)\s*(?:KRW)?/g)].map((m) => Number(m[1].replace(/,/g, ''))).filter((n) => n >= 500);
+    if (nums.length === 1) {
+      return `${raw} (≈¥${Math.round(nums[0] / 200)})`;
+    }
+    if (nums.length === 2 && raw.includes('+')) {
+      const sum = nums[0] + nums[1];
+      return `${raw} (合≈¥${Math.round(sum / 200)})`;
+    }
+    return raw;
+  }
+
   function renderLegSubtabs(leg) {
     const openTab = state.openSubtabByLeg[leg.id] || null;
     const hasDining = Array.isArray(leg.dining) && leg.dining.length > 0;
@@ -1176,7 +1193,7 @@
                   <span class="plate ${isTextPlate ? 'is-text' : ''}">${escapeHtml(plate)}</span>
                   <div class="rd">
                     <b class="rd-dir" lang="ko">${formatKoWithEn(leg.transit.directionKo)}</b>
-                    <span class="rd-dur clamp1">${escapeHtml(leg.alighting.duration)}</span>
+                    <span class="rd-dur clamp1">${escapeHtml(leg.alighting.duration)}${formatLegFare(leg) ? ` · <span class="rd-fare">${escapeHtml(formatLegFare(leg))}</span>` : ''}</span>
                   </div>
                 </div>
 
