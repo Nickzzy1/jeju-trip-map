@@ -183,7 +183,12 @@
   }
 
   function getMainLegs(day) {
-    return day.legs.filter((l) => l.id !== 'd5-backup');
+    return day.legs.filter((l) => {
+      const ov = getLegOverride(day.id, l.id);
+      if (ov && ov.skip) return false;
+      if (l.id === 'd5-backup') return Boolean(ov && ov.promote);
+      return true;
+    });
   }
 
   function pickNow(day) {
@@ -204,12 +209,12 @@
     for (let i = 0; i < main.length; i += 1) {
       const leg = main[i];
       if (state.completed[leg.id]) continue;
-      const pt = parseTime(leg.time);
+      const pt = effTime(day, leg);
       const start = toMinutes(pt.s);
       let end = pt.e ? toMinutes(pt.e) : null;
       if (end == null) {
         const next = main[i + 1];
-        const nextStart = next ? toMinutes(parseTime(next.time).s) : null;
+        const nextStart = next ? toMinutes(effTime(day, next).s) : null;
         end = nextStart != null ? nextStart : start != null ? start + 120 : 1440;
       }
 
@@ -229,7 +234,8 @@
   }
 
   function getLegStatus(day, leg) {
-    if (leg.id === 'd5-backup') return { text: '备选', cls: 'is-muted' };
+    if (isLegSkipped(day.id, leg.id)) return { text: '已切换跳过', cls: 'is-muted' };
+    if (leg.id === 'd5-backup' && !getMainLegs(day).includes(leg)) return { text: '备选', cls: 'is-muted' };
     if (state.completed[leg.id]) return { text: '已完成', cls: 'is-done' };
     const nowInfo = pickNow(day);
     if (nowInfo.legId === leg.id && nowInfo.status) {
@@ -757,9 +763,11 @@
         ? '<button type="button" class="dayline-jump" data-jump-now="true">回到下一程</button>'
         : `<span class="dayline-right">${progress.done} / ${progress.total}</span>`;
       // P1 #4: Temp shrinks/ellipsizes first, sunset ALWAYS fully visible
-      const delayMins = getDayDelay(day.id);
-      const delayText = delayMins === 0 ? '准点' : (delayMins > 0 ? `+${delayMins}m` : `${delayMins}m`);
-      const delayBtn = `<button type="button" class="delay-pill ${delayMins !== 0 ? 'is-shifted' : ''}" data-cycle-delay="${escapeHtml(day.id)}" title="点击顺延/调整当天剩余时间">${delayText}</button>`;
+      const plan = getDayPlan(day.id);
+      const isAlt = plan && plan !== DAY_PLANS[day.id].options[0];
+      const delayBtn = plan
+        ? `<button type="button" class="delay-pill ${isAlt ? 'is-shifted' : ''}" data-open-plan="${escapeHtml(day.id)}" title="按真实关键班次切换当天方案">${escapeHtml(plan.short)} ▾</button>`
+        : '';
       dayline.innerHTML = `
         <span class="dayline-main">
           <b>${escapeHtml(day.weekday)}</b>
@@ -773,8 +781,8 @@
     const peek = document.getElementById('sheet-peek');
     if (peek) {
       const activeLeg = day.legs.find((l) => l.id === state.activeLegId) || day.legs[0];
-      const pt = parseTime(activeLeg.time);
-      const plate = plateOf(activeLeg);
+      const pt = effTime(day, activeLeg);
+      const plate = effPlate(day, activeLeg);
       const isTextPlate = !/\d/.test(plate);
       const color = getModeColor(activeLeg.mode);
       const endZh = dedupe(activeLeg.alighting.zhName, activeLeg.alighting.koName);
@@ -947,45 +955,214 @@
     return `${escapeHtml(ko)} <span class="en-sub">· ${escapeHtml(en)}</span>`;
   }
 
-  const DELAY_STEPS = [0, 15, 30, 45, 60, -15];
-  const HARD_CUTOFFS = {
-    'd2-leg3': { maxEndMin: 16 * 60 + 30, label: '16:30 前必须离岛（冬季末班船 17:00）' },
-    'd2-leg4': { maxEndMin: 16 * 60 + 45, label: '16:45 前须出园（赶 16:55 的 111 路 & 17:26 日落）' },
-    'd3-leg5': { maxStartMin: 15 * 60, label: '15:00 前必须离开挟才（赶 16:37 的 600 路）' },
-    'd5-leg3': { maxEndMin: 16 * 60, label: '16:00 前须站南行站台（冬季末班 240 约 16:08）' },
-    'd6-leg1': { maxStartMin: 7 * 60 + 15, label: '最晚 07:15 到站台赶 07:25 的 600 路' }
+  /* ========================================================================
+     Discrete timetable scenarios (ui9)
+     Only real, verified departures (bus.jeju.go.kr / ferry schedule / data.js).
+     t = 真实时刻表班次, e = 估算 (activity / ride-length estimate).
+     No minute-level shifting: each option snaps every downstream leg to a
+     real departure, and checkpoints warn when the chosen one has passed.
+     ======================================================================== */
+  const DAY_PLANS = {
+    day2: {
+      title: 'Day 2 · 按真实船班切换',
+      options: [
+        {
+          id: 'a',
+          short: '11:00船',
+          label: '11:00 船（原计划）',
+          sub: '09:10 111 → 10:26 到港 · 回程 14:30 船 · 16:33 101 → 17:59',
+          legs: {},
+          checks: [
+            { after: 'd2-leg1', t: '09:10', msg: '09:10 的 111 路已过（总站段未打勾）', fb: 'b' },
+            { after: 'd2-leg2', t: '11:00', msg: '11:00 船已过（到港段未打勾）', fb: 'b' },
+            { after: 'd2-leg4', t: '16:33', msg: '16:33 的 101 路已过', tip: '接着坐 16:40 的 211 路（→17:50）或 16:55 的 111 路（→18:06）' }
+          ]
+        },
+        {
+          id: 'b',
+          short: '11:30船',
+          label: '11:30 船（坐 09:30 211 / 09:19 101）',
+          sub: '09:30 211 → 10:43 到港 · 回程 15:00 船 · 16:55 111 → 18:06',
+          legs: {
+            'd2-leg2': { gate: '到港后：去程、回程各填 1 份乘船申报单（共 2 份），出示护照原件买往返船票（约 ₩11,000/人）！', dur: '约 73 分钟（10:43 抵达）', s: '09:30', e: '10:43', st: 't', et: 't', plate: '211', note: '09:30 坐 211 路 → 10:43 到城山港（09:19 的 101 路同样 10:43 到）' },
+            'd2-leg3': { gate: '离岛硬闸门：赶 15:00 船在 하고수동 首推 13:53 上车，最晚必须坐 14:13 班次直接回港！冬季末班船按 17:00 算，切勿碰末班。', s: '11:30', e: '15:00', st: 't', et: 't', note: '11:30 船 → 下古水洞环岛车首推 13:53、最晚 14:13 上车 → 15:00 船离岛（两港轮流，不在你的港就等 15:30，切勿跨港追船）' },
+            'd2-leg4': { dur: '车程 5 分钟 · 游览至 16:45（估）', gate: '硬闸门：16:45 前出园，走到 성산일출봉입구[동] 站等 16:55 的 111 路！', s: '15:25', e: '16:45', st: 'e', et: 'e', note: '15:00 船约 15:15 靠岸 + 打车 5 分（估）；16:45 必须出园走到站台' },
+            'd2-leg5': { dur: '111 路约 71 分钟（18:06 到）+ 打车回莲洞约 15 分钟（估）', s: '16:55', e: '18:06', st: 't', et: 't', plate: '111', note: '16:55 坐 111 路 → 18:06 到济州市；若 16:30 前已出园，可提早坐 16:40 的 211 路（→17:50）' }
+          },
+          checks: [
+            { after: 'd2-leg1', t: '09:30', msg: '09:30 的 211 路已过（总站段未打勾）', fb: 'c' },
+            { after: 'd2-leg2', t: '11:30', msg: '11:30 船已过（到港段未打勾）', fb: 'c' },
+            { after: 'd2-leg4', t: '16:55', msg: '16:55 的 111 路已过', tip: '后续班次未核实：以站牌 / 카카오맵为准，或直接打车回莲洞（约 55 分钟）' }
+          ]
+        },
+        {
+          id: 'c',
+          short: '12:00船',
+          label: '12:00 船（坐 09:50 111）',
+          sub: '09:50 111 → 11:06 到港 · 回程 15:30 船 · 16:55 111 → 18:06',
+          legs: {
+            'd2-leg2': { gate: '到港后：去程、回程各填 1 份乘船申报单（共 2 份），出示护照原件买往返船票（约 ₩11,000/人）！', dur: '约 76 分钟（11:06 抵达）', s: '09:50', e: '11:06', st: 't', et: 't', plate: '111', note: '09:50 坐 111 路 → 11:06 到城山港（已在 211 / 101 上、只是想放慢也可选本方案）' },
+            'd2-leg3': { gate: '离岛硬闸门：赶 15:30 船在 하고수동 首推 14:33 上车，最晚必须坐 14:53 班次直接回港！冬季末班船按 17:00 算，切勿碰末班。', s: '12:00', e: '15:30', st: 't', et: 't', note: '12:00 船 → 下古水洞环岛车首推 14:33、最晚 14:53 上车 → 15:30 船离岛（末班 17:00 是红线，切勿碰）' },
+            'd2-leg4': { dur: '车程 5 分钟 · 游览约 50 分钟至 16:45（估）', gate: '', s: '15:55', e: '16:45', st: 'e', et: 'e', note: '15:30 船约 15:45 靠岸 + 打车 5 分（估）', warn: '城山日出峰只剩约 50 分钟：建议只登到半山观景点，16:45 必须出园赶 16:55 的 111 路' },
+            'd2-leg5': { dur: '111 路约 71 分钟（18:06 到）+ 打车回莲洞约 15 分钟（估）', s: '16:55', e: '18:06', st: 't', et: 't', plate: '111', note: '16:55 坐 111 路 → 18:06 到济州市' }
+          },
+          checks: [
+            { after: 'd2-leg1', t: '09:50', msg: '09:50 的 111 路已过', tip: '12:00 船已赶不上：后续班次未核实，到港后以售票处为准；离岛船仍以 17:00 末班为红线' },
+            { after: 'd2-leg2', t: '12:00', msg: '12:00 船已过', tip: '后续船班未核实，以售票处为准；离岛船以 17:00 末班为红线，考虑放弃牛岛直接登城山日出峰' },
+            { after: 'd2-leg4', t: '16:55', msg: '16:55 的 111 路已过', tip: '后续班次未核实：以站牌 / 카카오맵为准，或直接打车回莲洞（约 55 分钟）' }
+          ]
+        }
+      ]
+    },
+    day3: {
+      title: 'Day 3 · 按 600 路真实班次切换',
+      options: [
+        {
+          id: 'a',
+          short: '600·16:37',
+          label: '16:37 600 路（原计划）',
+          sub: '14:24 202 回程 · 16:37 600 → 18:06 샛기정공원',
+          legs: {},
+          checks: [
+            { after: 'd3-leg4', t: '15:00', msg: '15:00 离开挟才的闸门已过', fb: 'b' },
+            { after: 'd3-leg5', t: '16:37', msg: '16:37 的 600 路已过', fb: 'b' }
+          ]
+        },
+        {
+          id: 'b',
+          short: '600·17:27',
+          label: '17:27 600 路（机场 17:20 发）',
+          sub: '回程 202 可放宽 · 17:27 600 → 18:56 샛기정공원',
+          legs: {
+            'd3-leg5': { gate: '17:15 前推行李到 제주 썬호텔 北侧站台，准备坐约 17:27 的 600 路（机场 17:20 发车）！', note: '不用赶 16:37：回程 202 可坐 14:54 或之后的班次（之后的班次以站牌为准），17:15 前推行李到 제주 썬호텔 北侧站台（估）' },
+            'd3-leg6': { dur: '约 89 分钟（18:56 抵达）', s: '17:27', e: '18:56', st: 't', et: 't', plate: '600', note: '机场 17:20 发车，约 17:27 经过 제주 썬호텔 → 18:56 到 샛기정공원；步行 8–10 分到酒店，뽈살집 晚餐顺延到约 19:15（估，营业至 24:00）' }
+          },
+          checks: [
+            { after: 'd3-leg5', t: '17:27', msg: '17:27 的 600 路也已过', tip: '下一班 600 未核实：直接叫车（Kakao T）去 Hotel Yeon' }
+          ]
+        }
+      ]
+    },
+    day5: {
+      title: 'Day 5 · 上山 / 封路二选一（末班 240 不可顺延）',
+      options: [
+        {
+          id: 'a',
+          short: '上山',
+          label: '14:05 打车上山 · 赶 16:08–16:11 南行末班 240',
+          sub: '240 末班锁定 16:08–16:11 → 中文 17:09 202 → 17:36',
+          legs: {},
+          checks: [
+            { after: 'd5-leg1', t: '14:15', msg: '14:15 还没坐上上山的出租车', fb: 'b' },
+            { after: 'd5-leg2', t: '16:11', msg: '16:08–16:11 南行末班 240 已过（不可顺延！）', tip: '改坐约 17:35 北行末班 240 到济州市 신제주로터리，换 801（18:34 / 19:39）回西归浦；或直接叫车下山' },
+            { after: 'd5-leg3', t: '17:09', msg: '17:09 的 202 路已过', tip: '改坐 17:32 的 202 路回西归浦' }
+          ]
+        },
+        {
+          id: 'b',
+          short: '封路备选',
+          label: '1100 路封路 → 正房瀑布 + 独立岩',
+          sub: '14:05 打车 · 16:35 打车回酒店 · 18:00 송정식당',
+          legs: {
+            'd5-leg2': { skip: true },
+            'd5-leg3': { skip: true },
+            'd5-backup': { promote: true },
+            'd5-leg4': { dur: '晚餐（封路备选无需坐 202）', fare: '无需公交', s: '18:00', e: '20:00', st: 'e', et: 'e', plate: '晚餐', note: '封路备选不用坐 202：16:35 打车回酒店休整，18:00 照常去 송정식당' }
+          },
+          checks: []
+        }
+      ]
+    },
+    day6: {
+      title: 'Day 6 · 按 600 路真实班次切换',
+      options: [
+        {
+          id: 'a',
+          short: '600·07:25',
+          label: '07:25 600 路（原计划）',
+          sub: '07:25 600 → 09:07 到机场',
+          legs: {},
+          checks: [
+            { after: 'd6-leg1', t: '07:38', msg: '07:38 仍未坐上 600 路', fb: 'c' }
+          ]
+        },
+        {
+          id: 'b',
+          short: '600·08:15',
+          label: '08:15 600 路（危险）',
+          sub: '08:15 600 → 09:57 到机场 · 12:00 起飞',
+          legs: {
+            'd6-leg1': { e: '08:05', et: 'e', note: '08:05 前到 샛기정공원 北侧站台（估）' },
+            'd6-leg2': { dur: '约 102 分钟（09:57 抵达）', s: '08:15', e: '09:57', st: 't', et: 't', plate: '600', warn: '危险：09:57 才到机场，离 12:00 起飞约 2 小时，值机 + 安检 + 인도장 取货排队可能来不及，能打车就打车！' }
+          },
+          checks: [
+            { after: 'd6-leg1', t: '08:15', msg: '08:15 的 600 路已过', fb: 'c' }
+          ]
+        },
+        {
+          id: 'c',
+          short: '打车',
+          label: '打车兜底（07:38 未见 600 路）',
+          sub: 'Kakao T 直奔济州机场 · 车程约 1 小时（估）',
+          legs: {
+            'd6-leg2': { dur: '打车约 1 小时（估）', fare: '打车费以计价器为准', s: '07:38', e: '', st: 'e', plate: '打车', note: '07:38 仍未见 600 路就立即叫车（Kakao T）直奔济州机场；车程约 1 小时（估，以导航为准）' }
+          },
+          checks: []
+        }
+      ]
+    }
   };
 
-  function loadDelayMap() {
+  const PLAN_STORAGE_KEY = 'jeju_day_plan_v1';
+
+  function loadPlanMap() {
     try {
-      const raw = localStorage.getItem('jeju_day_delay_v1');
+      const raw = localStorage.getItem(PLAN_STORAGE_KEY);
       return raw ? JSON.parse(raw) : {};
     } catch (e) {
       return {};
     }
   }
 
-  function saveDelayMap(mapObj) {
+  function savePlanMap(mapObj) {
     try {
-      localStorage.setItem('jeju_day_delay_v1', JSON.stringify(mapObj));
+      localStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(mapObj));
     } catch (e) {}
   }
 
-  const dayDelayMap = loadDelayMap();
+  const dayPlanMap = loadPlanMap();
 
-  function getDayDelay(dayId) {
-    return Number(dayDelayMap[dayId] || 0);
+  function getDayPlan(dayId) {
+    const cfg = DAY_PLANS[dayId];
+    if (!cfg) return null;
+    return cfg.options.find((o) => o.id === dayPlanMap[dayId]) || cfg.options[0];
   }
 
-  function shiftHHMM(hhmm, deltaMins) {
-    if (!hhmm || !deltaMins) return hhmm;
-    const m = String(hhmm).match(/^(\d{1,2}):(\d{2})$/);
-    if (!m) return hhmm;
-    let total = Number(m[1]) * 60 + Number(m[2]) + deltaMins;
-    total = Math.max(0, Math.min(23 * 60 + 59, total));
-    const h = String(Math.floor(total / 60)).padStart(2, '0');
-    const mn = String(total % 60).padStart(2, '0');
-    return `${h}:${mn}`;
+  function getLegOverride(dayId, legId) {
+    const plan = getDayPlan(dayId);
+    return plan && plan.legs[legId] ? plan.legs[legId] : null;
+  }
+
+  function isLegSkipped(dayId, legId) {
+    const ov = getLegOverride(dayId, legId);
+    return Boolean(ov && ov.skip);
+  }
+
+  // Effective {s,e,x} for a leg under the chosen scenario
+  function effTime(day, leg) {
+    const pt = parseTime(leg.time);
+    const ov = getLegOverride(day.id, leg.id);
+    if (!ov) return pt;
+    return {
+      s: ov.s != null ? ov.s : pt.s,
+      e: ov.e != null ? ov.e : pt.e,
+      x: ov.s != null || ov.e != null ? '' : pt.x
+    };
+  }
+
+  function effPlate(day, leg) {
+    const ov = getLegOverride(day.id, leg.id);
+    return ov && ov.plate ? ov.plate : plateOf(leg);
   }
 
   function hhmmToMin(hhmm) {
@@ -993,40 +1170,96 @@
     return m ? Number(m[1]) * 60 + Number(m[2]) : null;
   }
 
-  function getCutoffWarning(leg, shiftedStart, shiftedEnd) {
-    const rule = HARD_CUTOFFS[leg.id];
-    if (!rule) return '';
-    const sMin = hhmmToMin(shiftedStart);
-    const eMin = hhmmToMin(shiftedEnd);
-    if (rule.maxEndMin != null && eMin != null && eMin > rule.maxEndMin) {
-      return `顺延后预计 ${shiftedEnd} 结束，超出红线：${rule.label}，建议压缩停留！`;
-    }
-    if (rule.maxStartMin != null && sMin != null && sMin > rule.maxStartMin) {
-      return `顺延后预计 ${shiftedStart} 出发，超出红线：${rule.label}，建议提前走或打车！`;
-    }
-    return '';
+  // A checkpoint is "passed" when today is that day, its departure time is
+  // behind us, and the leg that should get us there is not yet ticked.
+  function getPassedChecks(day, plan) {
+    if (!plan || !plan.checks || !plan.checks.length) return [];
+    const seoul = getSeoulNow();
+    if (seoul.date !== day.date) return [];
+    return plan.checks.filter((c) => {
+      const t = hhmmToMin(c.t);
+      return t != null && seoul.minutes > t && !state.completed[c.after];
+    });
   }
 
-  function cycleDayDelay(dayId) {
-    const cur = getDayDelay(dayId);
-    const idx = DELAY_STEPS.indexOf(cur);
-    const next = DELAY_STEPS[(idx + 1) % DELAY_STEPS.length];
-    dayDelayMap[dayId] = next;
-    saveDelayMap(dayDelayMap);
+  function renderPlanBannerHtml(day) {
+    const cfg = DAY_PLANS[day.id];
+    if (!cfg) return '';
+    const plan = getDayPlan(day.id);
+    const passed = getPassedChecks(day, plan);
+    if (!passed.length) return '';
+    const c = passed[passed.length - 1];
+    const fbOpt = c.fb ? cfg.options.find((o) => o.id === c.fb) : null;
+    const action = fbOpt
+      ? `<button type="button" class="plan-banner-btn" data-pick-plan="${escapeHtml(day.id)}:${escapeHtml(fbOpt.id)}">切到「${escapeHtml(fbOpt.label)}」</button>`
+      : '';
+    return `<div class="plan-banner gate level-critical" data-stop-prop="true">⏱ ${escapeHtml(c.msg)}${c.tip ? `：${escapeHtml(c.tip)}` : '，若还没上车：'}${action}</div>`;
+  }
+
+  function updatePlanBanner(day) {
+    const box = document.getElementById('plan-banner-slot');
+    if (box) box.innerHTML = renderPlanBannerHtml(day);
+  }
+
+  function closePlanPicker() {
+    const el = document.getElementById('plan-picker');
+    if (el) el.remove();
+  }
+
+  function openPlanPicker(dayId) {
+    const cfg = DAY_PLANS[dayId];
+    const day = DATA.days.find((d) => d.id === dayId);
+    if (!cfg || !day) return;
+    closePlanPicker();
+    const cur = getDayPlan(dayId);
+    const seoul = getSeoulNow();
+    const optsHtml = cfg.options
+      .map((o) => {
+        const passed = seoul.date === day.date ? getPassedChecks(day, o).filter((c) => c.fb) : [];
+        return `
+          <button type="button" class="plan-opt ${o.id === cur.id ? 'is-current' : ''} ${passed.length ? 'is-passed' : ''}" data-pick-plan="${escapeHtml(dayId)}:${escapeHtml(o.id)}">
+            <span class="plan-opt-label">${o.id === cur.id ? '● ' : ''}${escapeHtml(o.label)}</span>
+            <span class="plan-opt-sub">${escapeHtml(o.sub)}</span>
+            ${passed.length ? `<span class="plan-opt-warn">⏱ ${escapeHtml(passed[0].msg)}</span>` : ''}
+          </button>`;
+      })
+      .join('');
+    const el = document.createElement('div');
+    el.id = 'plan-picker';
+    el.className = 'plan-picker';
+    el.innerHTML = `
+      <div class="plan-picker-card" role="dialog" aria-label="${escapeHtml(cfg.title)}">
+        <div class="plan-picker-head">
+          <b>${escapeHtml(cfg.title)}</b>
+          <button type="button" class="plan-picker-close" data-close-plan="true" aria-label="关闭">×</button>
+        </div>
+        <div class="plan-picker-list">${optsHtml}</div>
+        <div class="plan-picker-foot"><span class="tt-tag is-t">班次</span> 真实时刻表 · <span class="tt-tag is-e">估</span> 估算（游玩 / 车程）</div>
+      </div>`;
+    document.body.appendChild(el);
+  }
+
+  function pickDayPlan(dayId, optId) {
+    const cfg = DAY_PLANS[dayId];
+    if (!cfg) return;
+    const opt = cfg.options.find((o) => o.id === optId);
+    if (!opt) return;
+    dayPlanMap[dayId] = optId;
+    savePlanMap(dayPlanMap);
+    closePlanPicker();
     const day = getActiveDay();
-    if (day) {
+    if (day && day.id === dayId) {
       renderMobileBars(day);
       renderDayOverview(day);
       renderLegs(day);
     }
-    const label = next === 0 ? '已恢复原定准点计划' : `当天未完成段落已整体${next > 0 ? '顺延 +' : '提前 '}${next} 分钟`;
-    showToast(label);
+    showToast(`已切换：${opt.label}`);
   }
 
   function formatLegFare(leg) {
     const raw = (leg && leg.alighting && leg.alighting.fare) ? String(leg.alighting.fare).trim() : '';
     if (!raw) return '';
-    if (/免费|0 KRW/.test(raw)) return '免费';
+    if (/免费|(^|[^\d,])0 KRW/.test(raw)) return '免费';
     if (raw.includes('¥')) return raw;
     // Append quick RMB approx (~1 CNY = 200 KRW) for pure KRW fares
     const nums = [...raw.matchAll(/(\d[\d,]*)\s*(?:KRW)?/g)].map((m) => Number(m[1].replace(/,/g, ''))).filter((n) => n >= 500);
@@ -1202,28 +1435,39 @@
     const container = document.getElementById('legs-container');
     if (!container) return;
 
-    container.innerHTML = day.legs
+    container.innerHTML = `<div id="plan-banner-slot">${renderPlanBannerHtml(day)}</div>` + day.legs
       .map((leg) => {
         const color = getModeColor(leg.mode);
         const isActive = leg.id === state.activeLegId;
         const isDone = Boolean(state.completed[leg.id]);
         const pt = parseTime(leg.time);
-        const delayMins = !isDone ? getDayDelay(day.id) : 0;
-        const dispS = delayMins ? shiftHHMM(pt.s, delayMins) : pt.s;
-        const dispE = delayMins && pt.e ? shiftHHMM(pt.e, delayMins) : pt.e;
-        const cutoffWarn = delayMins ? getCutoffWarning(leg, dispS, dispE) : '';
-        const plate = plateOf(leg);
+        const ov = getLegOverride(day.id, leg.id);
+        const eff = effTime(day, leg);
+        const isSkipped = Boolean(ov && ov.skip);
+        const sChanged = Boolean(ov && ov.s != null && ov.s !== pt.s);
+        const dispS = eff.s;
+        const dispE = eff.e;
+        const ttTag = (kind) => (kind ? `<span class="tt-tag is-${kind}">${kind === 't' ? '班次' : '估'}</span>` : '');
+        const planNoteHtml = ov && (ov.note || ov.skip)
+          ? `<div class="plan-note">${ov.skip ? '本方案不走这一段（已切换备选）' : `方案：${escapeHtml(ov.note)}`}</div>`
+          : '';
+        const plate = effPlate(day, leg);
         const isTextPlate = !/\d/.test(plate);
         const startZh = dedupe(leg.boarding.zhName, leg.boarding.koName);
         const endZh = dedupe(leg.alighting.zhName, leg.alighting.koName);
         const statusInfo = getLegStatus(day, leg);
 
-        const gateHtml = leg.gateAlert
-          ? `<div class="gate level-${escapeHtml(leg.gateAlert.level)}">${linkifyPhones(leg.gateAlert.text)}</div>`
+        // Scenario may replace the leg's gate text (string) or hide it ('')
+        const gateText = ov && ov.gate != null ? ov.gate : leg.gateAlert ? leg.gateAlert.text : '';
+        const gateLevel = ov && ov.gate != null ? 'critical' : leg.gateAlert ? leg.gateAlert.level : 'info';
+        const gateHtml = gateText
+          ? `<div class="gate level-${escapeHtml(gateLevel)}">${linkifyPhones(gateText)}</div>`
           : '';
 
         const rowRightHtml =
-          leg.id === 'd5-backup'
+          isSkipped
+            ? '<span class="leg-row-right">跳过</span>'
+            : leg.id === 'd5-backup' && !(ov && ov.promote)
             ? '<span class="leg-row-right">备选</span>'
             : isDone
             ? `<span class="leg-row-right">${SVG_CHECK_SM}</span>`
@@ -1231,7 +1475,7 @@
 
         return `
           <article
-            class="leg-card mode-${escapeHtml(leg.mode)} ${isActive ? 'is-active' : ''} ${isDone ? 'is-done' : ''}"
+            class="leg-card mode-${escapeHtml(leg.mode)} ${isActive ? 'is-active' : ''} ${isDone ? 'is-done' : ''} ${isSkipped ? 'is-skipped' : ''}"
             data-leg-id="${escapeHtml(leg.id)}"
             style="--mode: ${escapeHtml(color)}"
           >
@@ -1241,7 +1485,7 @@
               aria-expanded="${isActive ? 'true' : 'false'}"
               data-select-leg="${escapeHtml(leg.id)}"
             >
-              <span class="leg-row-time ${delayMins ? 'is-shifted' : ''}">${escapeHtml(dispS)}</span>
+              <span class="leg-row-time ${sChanged ? 'is-shifted' : ''}">${escapeHtml(dispS)}</span>
               <span class="plate is-compact ${isTextPlate ? 'is-text' : ''}">${escapeHtml(plate)}</span>
               <span class="leg-row-title clamp2">${escapeHtml(endZh)}</span>
               ${rowRightHtml}
@@ -1249,11 +1493,12 @@
 
             <div class="leg-full">
               <div class="lh">
-                <time class="${delayMins ? 'is-shifted' : ''}">${escapeHtml(dispS)}</time>
-                <span class="lh-end">${dispE ? `– ${escapeHtml(dispE)}` : ''}${pt.x ? ` ${escapeHtml(pt.x)}` : ''}${delayMins ? ` <em class="lh-orig">原 ${escapeHtml(pt.s)}</em>` : ''}</span>
+                <time class="${sChanged ? 'is-shifted' : ''}">${escapeHtml(dispS)}</time>${ttTag(ov && ov.s != null ? ov.st : '')}
+                <span class="lh-end">${dispE ? `– ${escapeHtml(dispE)}` : ''}${ov && ov.e ? ttTag(ov.et) : ''}${eff.x ? ` ${escapeHtml(eff.x)}` : ''}${sChanged ? ` <em class="lh-orig">原 ${escapeHtml(pt.s)}</em>` : ''}</span>
                 <span class="lh-st ${statusInfo.cls}" data-leg-status="${escapeHtml(leg.id)}">${escapeHtml(statusInfo.text)}</span>
               </div>
-              ${cutoffWarn ? `<div class="gate level-critical">${escapeHtml(cutoffWarn)}</div>` : ''}
+              ${planNoteHtml}
+              ${ov && ov.warn ? `<div class="gate level-critical">${escapeHtml(ov.warn)}</div>` : ''}
               ${leg.optionTag ? `<div class="lh-opt">${escapeHtml(leg.optionTag)}</div>` : ''}
 
               <div class="tl">
@@ -1277,7 +1522,7 @@
                   <span class="plate ${isTextPlate ? 'is-text' : ''}">${escapeHtml(plate)}</span>
                   <div class="rd">
                     <b class="rd-dir" lang="ko">${formatKoWithEn(leg.transit.directionKo)}</b>
-                    <span class="rd-dur clamp1">${escapeHtml(leg.alighting.duration)}${formatLegFare(leg) ? ` · <span class="rd-fare">${escapeHtml(formatLegFare(leg))}</span>` : ''}</span>
+                    <span class="rd-dur clamp1">${escapeHtml(ov && ov.dur ? ov.dur : leg.alighting.duration)}${(ov && ov.fare) || formatLegFare(leg) ? ` · <span class="rd-fare">${escapeHtml((ov && ov.fare) || formatLegFare(leg))}</span>` : ''}</span>
                   </div>
                 </div>
 
@@ -1471,6 +1716,7 @@
   function applyLegDoneUI(legId, isDone) {
     const day = getActiveDay();
     renderOverallProgress();
+    updatePlanBanner(day);
     renderMobileBars(day);
     renderDayOverview(day);
 
@@ -1484,7 +1730,7 @@
         doneBtn.setAttribute('aria-label', isDone ? '取消已完成' : '标记此段已完成');
       }
       const rowRight = card.querySelector('.leg-row-right');
-      if (rowRight && legId !== 'd5-backup') {
+      if (rowRight && legId !== 'd5-backup' && !isLegSkipped(day.id, legId)) {
         rowRight.innerHTML = isDone ? SVG_CHECK_SM : '';
       }
     }
@@ -1577,6 +1823,7 @@
       renderMobileBars(day);
       renderDayOverview(day);
     }
+    updatePlanBanner(day);
   }
 
   function setSheetState(nextState) {
@@ -1845,7 +2092,7 @@
 
     dragZone.addEventListener('pointerdown', (e) => {
       if (!isMobileViewport()) return;
-      if (e.target.closest('[data-jump-now], [data-cycle-delay]')) return;
+      if (e.target.closest('[data-jump-now], [data-open-plan]')) return;
       markInteraction();
 
       pointerId = e.pointerId;
@@ -2373,10 +2620,21 @@
     selectDay(initialDayId);
     setInterval(refreshTimeState, 60000);
     document.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-cycle-delay]');
-      if (btn) {
+      const openBtn = e.target.closest('[data-open-plan]');
+      if (openBtn) {
         e.stopPropagation();
-        cycleDayDelay(btn.dataset.cycleDelay);
+        openPlanPicker(openBtn.dataset.openPlan);
+        return;
+      }
+      const pickBtn = e.target.closest('[data-pick-plan]');
+      if (pickBtn) {
+        e.stopPropagation();
+        const [dId, oId] = pickBtn.dataset.pickPlan.split(':');
+        pickDayPlan(dId, oId);
+        return;
+      }
+      if (e.target.closest('[data-close-plan]') || e.target.id === 'plan-picker') {
+        closePlanPicker();
       }
     });
   }
