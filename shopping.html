@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex,nofollow" />
+  <meta name="theme-color" content="#F3F2EF" />
+  <title>济州购物清单 · 值得买 & 真便宜</title>
+  <meta name="description" content="济州岛挤干水分版购物清单：对比国内水货底价后仍真便宜或轻便刚需的单品，支持渠道筛选、已购勾选与韩文名一键复制。" />
+  <style>
+    :root {
+      --basalt: #1E2225;
+      --ink-2: #545B61;
+      --ink-3: #666D73;
+      --paper: #F3F2EF;
+      --card: #FFFFFF;
+      --card-muted: #F8F7F4;
+      --line: #E2E0DB;
+      --line-2: #C9C6BF;
+      --alert: #B3261E;
+      --alert-bg: #FDF2F1;
+      --warn: #8A4B08;
+      --warn-bg: #FBF5EC;
+      --gps: #1F6FEB;
+      --done-green: #2E7540;
+      --done-bg: #EEF6F0;
+
+      --r-s: 6px;
+      --r-m: 10px;
+      --r-card: 12px;
+
+      --sh-card: 0 1px 2px rgba(30, 34, 37, 0.05);
+      --sh-float: 0 1px 2px rgba(30, 34, 37, 0.10), 0 4px 12px rgba(30, 34, 37, 0.12);
+
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --t-fast: 120ms;
+
+      --font: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Apple SD Gothic Neo', 'Noto Sans SC', 'Noto Sans KR', sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      background: var(--paper);
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100dvh;
+      font-family: var(--font);
+      font-size: 15px;
+      line-height: 22px;
+      color: var(--basalt);
+      background: var(--paper);
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button, a {
+      font: inherit;
+      color: inherit;
+    }
+
+    a {
+      text-decoration: none;
+    }
+
+    [lang="ko"] {
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+    }
+
+    /* Sticky Top Chrome */
+    .top-chrome {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--card);
+      border-bottom: 1px solid var(--line);
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    .top-inner {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 10px 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .nav-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 36px;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 36px;
+      padding: 0 10px 0 6px;
+      margin-left: -6px;
+      border-radius: var(--r-m);
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--basalt);
+      transition: background var(--t-fast) var(--ease);
+    }
+
+    .back-link:active {
+      background: var(--paper);
+    }
+
+    .page-title {
+      margin: 0;
+      font-size: 16px;
+      line-height: 22px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--basalt);
+    }
+
+    .reset-btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--ink-2);
+      height: 32px;
+      padding: 0 10px;
+      border-radius: var(--r-s);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
+    }
+
+    .reset-btn:disabled {
+      opacity: 0.38;
+      cursor: default;
+    }
+
+    .reset-btn:not(:disabled):active {
+      background: var(--paper);
+    }
+
+    /* Summary Strip */
+    .summary-strip {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: var(--r-m);
+      background: var(--paper);
+      border: 1px solid var(--line);
+    }
+
+    .summary-left {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .summary-metrics {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-bought {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--basalt);
+    }
+
+    .metric-bought span {
+      color: var(--done-green);
+    }
+
+    .metric-total {
+      font-size: 13px;
+      color: var(--ink-2);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--line);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--done-green);
+      border-radius: 999px;
+      transition: width 220ms var(--ease);
+    }
+
+    .summary-right {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .est-label {
+      font-size: 11px;
+      line-height: 14px;
+      color: var(--ink-3);
+    }
+
+    .est-amount {
+      font-size: 17px;
+      line-height: 22px;
+      font-weight: 700;
+      color: var(--basalt);
+    }
+
+    /* Channel Filter Tabs */
+    .filter-strip {
+      display: flex;
+      gap: 6px;
+    }
+
+    .filter-tab {
+      appearance: none;
+      flex: 1 0 auto;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--ink-2);
+      height: 38px;
+      padding: 0 8px;
+      border-radius: var(--r-m);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      white-space: nowrap;
+      transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+    }
+
+    .filter-tab:active {
+      transform: scale(0.98);
+    }
+
+    .filter-tab.active {
+      background: var(--basalt);
+      border-color: var(--basalt);
+      color: #FFFFFF;
+    }
+
+    .filter-count {
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.72;
+    }
+
+    /* Main Content Container */
+    .page-body {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 14px 14px calc(env(safe-area-inset-bottom, 0px) + 40px);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .rate-note {
+      font-size: 12px;
+      line-height: 17px;
+      color: var(--ink-3);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 4px 12px;
+      padding: 0 2px;
+    }
+
+    /* Tier Sections */
+    .tier-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .tier-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 2px 0;
+    }
+
+    .tier-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .tier-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .tier-dot.solid { background: var(--done-green); }
+    .tier-dot.mixed { background: var(--warn); }
+    .tier-dot.local { background: var(--basalt); }
+
+    .tier-title {
+      margin: 0;
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 700;
+      color: var(--basalt);
+    }
+
+    .tier-sub {
+      font-size: 12px;
+      color: var(--ink-3);
+      flex-shrink: 0;
+    }
+
+    .items-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Item Card */
+    .item-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--r-card);
+      box-shadow: var(--sh-card);
+      padding: 13px 13px 12px;
+      display: flex;
+      gap: 11px;
+      align-items: flex-start;
+      transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
+    }
+
+    .item-card.bought {
+      background: var(--card-muted);
+      border-color: var(--line);
+    }
+
+    .item-card.bought .item-main {
+      opacity: 0.62;
+    }
+
+    .check-btn {
+      appearance: none;
+      width: 44px;
+      height: 44px;
+      margin: -6px 0 -6px -6px;
+      border: none;
+      background: transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      border-radius: var(--r-m);
+    }
+
+    .check-box {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      border: 1.75px solid var(--line-2);
+      background: var(--card);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #FFFFFF;
+      transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+    }
+
+    .check-btn:active .check-box {
+      transform: scale(0.92);
+    }
+
+    .item-card.bought .check-box {
+      background: var(--done-green);
+      border-color: var(--done-green);
+    }
+
+    .check-box svg {
+      opacity: 0;
+      transform: scale(0.7);
+      transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+    }
+
+    .item-card.bought .check-box svg {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .item-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: opacity var(--t-fast) var(--ease);
+    }
+
+    .item-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .item-title-block {
+      min-width: 0;
+    }
+
+    .item-name {
+      margin: 0;
+      font-size: 15px;
+      line-height: 21px;
+      font-weight: 700;
+      color: var(--basalt);
+    }
+
+    .item-card.bought .item-name {
+      text-decoration: line-through;
+      text-decoration-color: var(--ink-3);
+    }
+
+    .item-spec {
+      font-size: 12.5px;
+      line-height: 18px;
+      color: var(--ink-2);
+      margin-top: 1px;
+    }
+
+    .item-price-col {
+      text-align: right;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .price-kr {
+      font-size: 16px;
+      line-height: 21px;
+      font-weight: 700;
+      color: var(--basalt);
+      white-space: nowrap;
+    }
+
+    .price-unit {
+      font-size: 11.5px;
+      line-height: 16px;
+      color: var(--ink-3);
+      white-space: nowrap;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11.5px;
+      line-height: 16px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: var(--r-s);
+      white-space: nowrap;
+    }
+
+    .tag-channel {
+      background: var(--paper);
+      color: var(--ink-2);
+      border: 1px solid var(--line);
+    }
+
+    .tag-save {
+      background: var(--done-bg);
+      color: var(--done-green);
+    }
+
+    .tag-warn {
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+
+    .compare-line {
+      font-size: 12.5px;
+      line-height: 18px;
+      color: var(--ink-2);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .item-note {
+      margin: 0;
+      font-size: 13px;
+      line-height: 19px;
+      color: var(--ink-2);
+    }
+
+    /* Korean Copy Button */
+    .ko-copy-btn {
+      appearance: none;
+      align-self: flex-start;
+      max-width: 100%;
+      min-height: 34px;
+      padding: 5px 10px;
+      border-radius: var(--r-s);
+      border: 1px solid var(--line);
+      background: var(--paper);
+      color: var(--basalt);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      text-align: left;
+      transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+    }
+
+    .ko-copy-btn:active {
+      transform: scale(0.98);
+      background: var(--line);
+    }
+
+    .ko-copy-btn.copied {
+      border-color: var(--done-green);
+      background: var(--done-bg);
+      color: var(--done-green);
+    }
+
+    .ko-text {
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 600;
+    }
+
+    .ko-action {
+      font-size: 11px;
+      line-height: 14px;
+      font-weight: 600;
+      color: var(--ink-3);
+      flex-shrink: 0;
+      padding-left: 4px;
+      border-left: 1px solid var(--line-2);
+    }
+
+    .ko-copy-btn.copied .ko-action {
+      color: var(--done-green);
+      border-left-color: rgba(46, 117, 64, 0.3);
+    }
+
+    /* Collapsible Reference Cards */
+    .ref-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    details.ref-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--r-card);
+      box-shadow: var(--sh-card);
+      overflow: hidden;
+    }
+
+    details.ref-card summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 13px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 700;
+      color: var(--basalt);
+      user-select: none;
+    }
+
+    details.ref-card summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .summary-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .summary-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: var(--r-s);
+      flex-shrink: 0;
+    }
+
+    .summary-badge.danger {
+      background: var(--alert-bg);
+      color: var(--alert);
+    }
+
+    .summary-badge.info {
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+
+    .chevron {
+      width: 18px;
+      height: 18px;
+      color: var(--ink-3);
+      flex-shrink: 0;
+      transition: transform 180ms var(--ease);
+    }
+
+    details[open] .chevron {
+      transform: rotate(180deg);
+    }
+
+    .ref-body {
+      padding: 0 14px 14px;
+      border-top: 1px solid var(--line);
+    }
+
+    .ref-list {
+      margin: 10px 0 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13.5px;
+      line-height: 20px;
+      color: var(--ink-2);
+    }
+
+    .ref-list strong {
+      color: var(--basalt);
+      font-weight: 600;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 36px 16px;
+      color: var(--ink-3);
+      font-size: 14px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--r-card);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
+      transform: translate(-50%, 16px);
+      z-index: 900;
+      max-width: calc(100vw - 32px);
+      padding: 10px 14px;
+      border-radius: var(--r-m);
+      background: var(--basalt);
+      color: #FFFFFF;
+      font-size: 13.5px;
+      line-height: 19px;
+      font-weight: 500;
+      box-shadow: var(--sh-float);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms var(--ease), transform 160ms var(--ease);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+      pointer-events: auto;
+    }
+
+    .toast-undo {
+      appearance: none;
+      border: none;
+      background: rgba(255, 255, 255, 0.16);
+      color: #FFFFFF;
+      padding: 3px 9px;
+      border-radius: var(--r-s);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    @media (max-width: 389px) {
+      .filter-tab {
+        font-size: 12px;
+        padding: 0 6px;
+      }
+      .filter-count {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="top-chrome">
+    <div class="top-inner">
+      <div class="nav-row">
+        <a href="./index.html" class="back-link" aria-label="返回济州地图">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+          <span>返回济州地图</span>
+        </a>
+        <h1 class="page-title">济州购物清单</h1>
+        <button id="btn-reset" class="reset-btn" type="button" disabled>清空已购</button>
+      </div>
+
+      <div class="summary-strip" aria-live="polite">
+        <div class="summary-left">
+          <div class="summary-metrics">
+            <div class="metric-bought">已购 <span id="bought-count">0</span> / <span id="total-count">0</span></div>
+            <div class="metric-total" id="total-est">清单总计 ¥0</div>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
+        <div class="summary-right">
+          <div class="est-label">已购预估</div>
+          <div id="bought-est" class="est-amount">¥0</div>
+        </div>
+      </div>
+
+      <nav class="filter-strip" role="tablist" aria-label="按渠道筛选">
+        <button class="filter-tab active" type="button" role="tab" aria-selected="true" data-channel="all">全部 <span class="filter-count" data-count="all"></span></button>
+        <button class="filter-tab" type="button" role="tab" aria-selected="false" data-channel="dfs">免税店 <span class="filter-count" data-count="dfs"></span></button>
+        <button class="filter-tab" type="button" role="tab" aria-selected="false" data-channel="oy">Olive Young <span class="filter-count" data-count="oy"></span></button>
+        <button class="filter-tab" type="button" role="tab" aria-selected="false" data-channel="local">本地顺路 <span class="filter-count" data-count="local"></span></button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-body">
+    <div class="rate-note">
+      <span>比价基准：2026-12 国内拼多多 / 大代购 / 得物真实底价</span>
+      <span>1 CNY ≈ 200.6 KRW · 1 USD ≈ 6.71 CNY</span>
+    </div>
+
+    <div id="sections-root"></div>
+
+    <section class="ref-stack" aria-label="避坑与退税提醒">
+      <details class="ref-card">
+        <summary>
+          <span class="summary-title-row">
+            <span class="summary-badge danger">直接划掉</span>
+            <span>黑名单：国内买更省，别背</span>
+          </span>
+          <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+        </summary>
+        <div class="ref-body">
+          <ul class="ref-list">
+            <li><strong>美迪惠尔片状面膜</strong>：拼多多/淘宝底价约 ¥34–50，单盒省不到 ¥5 还死重，国内买更省力。</li>
+            <li><strong>VT 微针 100 正装</strong>：国内跨境已卷到 ¥69，几乎无差价；想尝鲜在大创花 ¥15 买便携体验装即可。</li>
+            <li><strong>Biodance 胶原蛋白面膜 & 丽珠兰金管精华</strong>：复核国内水货底价后几乎无差价（仅胜在保真），别当高利润代购品背。</li>
+            <li><strong>S.NATURE 角鲨烷面霜 / Celimax 视黄醛</strong>：对比淘宝大店与拼多多，单支真实差价仅 ¥15–30，非刚需不必占箱子。</li>
+            <li><strong>Peripera 修容 & Illiyoon 一理润面霜</strong>：Peripera 国内拼多多 ¥40.7 比韩国更便宜；Illiyoon 单瓶太重仅省 ¥11。</li>
+            <li><strong>雅诗兰黛 / 科颜氏 / 雪花秀</strong>：散客无高返点与神券时，免税原价远贵于国内保税仓。</li>
+            <li><strong>东门市场/景区廉价柑橘巧克力 & 石头爷爷香精皂</strong>：代可可脂与廉价香精皂基，基本吃灰。</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="ref-card">
+        <summary>
+          <span class="summary-title-row">
+            <span class="summary-badge info">实操提醒</span>
+            <span>免税截单、机场提货 & 现场退税</span>
+          </span>
+          <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+        </summary>
+        <div class="ref-body">
+          <ul class="ref-list">
+            <li><strong>网上免税店截单时间</strong>：新罗 / 乐天 App 记得先领每日积分叠券，<strong>最晚离境前 1 天 19:00 前下单</strong>，别压哨。</li>
+            <li><strong>济州机场提货点</strong>：值机托运 → 过安检出境 → <strong>3F 14–15 号登机口对面</strong>免税提货处，凭护照 + 登机牌 + App 条码领取，<strong>务必当场拆袋核对件数与色号</strong>。</li>
+            <li><strong>满 ₩15,000 现场即时退税</strong>：Olive Young、ABC-Mart 等门店结账出示<strong>护照原件</strong>即可直接扣税（约 7.5%），不用再去机场退税机排队。</li>
+            <li><strong>托运 vs 手提</strong>：市区买的 &gt;100ml 护肤品与抹茶抹酱需办托运；<strong>固体洗发/洁面皂不占液体额度</strong>；机场隔离区提货的免税商品直飞可密封手提上机。</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      var STORAGE_KEY = 'jeju_shopping_checked_v1';
+
+      var TIERS = [
+        {
+          id: 'solid',
+          title: '真硬实力口碑',
+          sub: '成分能打 + 真实差价或刚需',
+          dotClass: 'solid'
+        },
+        {
+          id: 'mixed',
+          title: '半口碑半营销',
+          sub: '价格真便宜，按需选',
+          dotClass: 'mixed'
+        },
+        {
+          id: 'local',
+          title: '按需 / 顺路限定',
+          sub: '不绕路、不踩智商税',
+          dotClass: 'local'
+        }
+      ];
+
+      var ITEMS = [
+        {
+          id: 'donggubat-soap',
+          tier: 'solid',
+          channels: ['oy'],
+          channelLabel: 'Olive Young',
+          name: 'Donggubat 弱酸性洗发皂 / 洁面皂',
+          spec: '100g · 控油/中干性洗发皂或积雪草洁面皂',
+          priceDisplay: '¥39.2',
+          priceSub: 'OY ₩8,500 凑退税',
+          estRmb: 39,
+          compare: '国内直邮 ¥85–90',
+          saveBadge: '省 55%',
+          saveType: 'save',
+          note: 'pH5.5 弱酸性洗完不干涩，固体轻便不占飞机液体额，闭眼囤 2–3 块。',
+          ko: '동구밭 샴푸바 / 세안비누'
+        },
+        {
+          id: 'toun28-soap',
+          tier: 'solid',
+          channels: ['oy', 'dfs'],
+          channelLabel: 'Olive Young / 新罗免税',
+          name: 'Toun28 有机固发洗发皂',
+          spec: '100g · 黑豆/猴面包树（OY）· S18 控油/S20 去屑（新罗）',
+          priceDisplay: '¥41',
+          priceSub: '新罗 S18·S20 ¥47–60',
+          estRmb: 41,
+          compare: '国内代购 ¥55–95',
+          saveBadge: '省 ¥14–50',
+          saveType: 'save',
+          note: '纯素有机无防腐，固体不占液体额；OY 买基础防脱款更低，新罗 S18/S20 细分最全。',
+          ko: '톤28 샴푸바'
+        },
+        {
+          id: 'aestura-365',
+          tier: 'solid',
+          channels: ['dfs'],
+          channelLabel: '网上免税店 · 新罗',
+          name: 'Aestura 365 屏障修护面霜 Duo',
+          spec: '80ml × 2 双支装 · 塑料软管轻便防摔',
+          priceDisplay: '¥186–199',
+          priceSub: '折单支 ¥93–99',
+          estRmb: 192,
+          compare: '拼多多主流 ¥149–158 / 低价 ¥115–130',
+          saveBadge: '双支省 ¥40–110',
+          saveType: 'save',
+          note: '无香精皮肤科修护神霜。备注：经典款偏润，新加坡油皮怕闷可选 Hydro 啫喱版。',
+          ko: '에스트라 아토베리어365 크림 듀오'
+        },
+        {
+          id: 'torriden-serum',
+          tier: 'solid',
+          channels: ['oy'],
+          channelLabel: 'Olive Young',
+          name: 'Torriden 玻尿酸精华 190ml Awards 企划',
+          spec: '50ml + 替换 50ml×2 + 20ml×2 + 霜 20ml',
+          priceDisplay: '¥159.1',
+          priceSub: '折 50ml ¥41.9',
+          estRmb: 159,
+          compare: '国内水货 ¥63–78 / 50ml',
+          saveBadge: '省 35%–45%',
+          saveType: 'save',
+          note: '5D 玻尿酸无香精酒精、清爽零粘腻，极适合新加坡气候；认准 Awards 大企划才值。',
+          ko: '토리든 다이브인 세럼'
+        },
+        {
+          id: 'dasique-shading',
+          tier: 'solid',
+          channels: ['dfs'],
+          channelLabel: '网上免税店 · 新罗',
+          name: 'Dasique V-Cut 三色修容 #02 冷灰调',
+          spec: '#02 Cool Blending · 掌心大小',
+          priceDisplay: '¥60.4',
+          priceSub: '新罗 40% OFF',
+          estRmb: 60,
+          compare: '淘宝代购 ¥72（官旗 ¥129）',
+          saveBadge: '比官旗省 ¥69',
+          saveType: 'save',
+          note: '纯正低饱和冷灰棕、不发红不显脏，新手不易下手重，一盘能用两三年。',
+          ko: '데이지크 브이컷 쉐딩 02 쿨'
+        },
+        {
+          id: 'roundlab-sunscreen',
+          tier: 'solid',
+          channels: ['oy'],
+          channelLabel: 'Olive Young',
+          name: 'Round Lab 白桦树防晒 1+1+30ml 企划',
+          spec: '50ml × 2 + 30ml 赠品',
+          priceDisplay: '¥110.7',
+          priceSub: '折单支 ¥55.3 + 赠 30ml',
+          estRmb: 111,
+          compare: '天猫国际 ¥73.7 / 水货 ¥45–55',
+          saveBadge: '多赚 30ml + 保真',
+          saveType: 'save',
+          note: '乳液质地、零泛白零搓泥、无需专门卸妆，清爽自用刚需。',
+          ko: '라운드랩 자작나무 선크림 1+1'
+        },
+        {
+          id: 'anua-pdrn',
+          tier: 'mixed',
+          channels: ['oy'],
+          channelLabel: 'Olive Young',
+          name: 'Anua PDRN 胶囊精华双支企划',
+          spec: '30ml × 2 + 面霜 30ml + 面膜 1 片',
+          priceDisplay: '¥125.9',
+          priceSub: '折单支 ¥63 + 赠 30ml 霜',
+          estRmb: 126,
+          compare: '国内正装 ¥100–140 / 30ml',
+          saveBadge: '双支省 ¥74–154',
+          saveType: 'warn',
+          note: '水状清爽、熬夜提亮不错，但别信“涂抹水光针”噱头；当日常清爽精华买很划算。',
+          ko: '아누아 PDRN 세럼 더블기획'
+        },
+        {
+          id: 'medicube-pdrn',
+          tier: 'mixed',
+          channels: ['oy'],
+          channelLabel: 'Olive Young',
+          name: 'Medicube PDRN 胜肽安瓶 110ml 企划',
+          spec: '50ml + 替换 50ml + 10ml',
+          priceDisplay: '¥116.2',
+          priceSub: '折 30ml ¥31.7',
+          estRmb: 116,
+          compare: '拼多多 ¥64 / 30ml（110ml 折 ¥235）',
+          saveBadge: '实省 50%',
+          saveType: 'warn',
+          note: '全场最抗水货的硬差价，但营销较重且含微量香精/色素，介意成分极简可直接跳过。',
+          ko: '메디큐브 PDRN 핑크 펩타이드 앰플'
+        },
+        {
+          id: 'gentle-monster',
+          tier: 'local',
+          channels: ['dfs'],
+          channelLabel: '网上免税店 · 新罗/乐天',
+          name: 'Gentle Monster 墨镜',
+          spec: 'Bonnie 01 / Gent 01 等热门款 · 机场手提',
+          priceDisplay: '¥1,443–1,624',
+          priceSub: '叠积分可至 ¥1,300',
+          estRmb: 1500,
+          compare: '得物 / 代购 ¥1,500–2,200',
+          saveBadge: '省 ¥200–500+',
+          saveType: 'save',
+          note: '免税保真且机场直接手提；仅原本就要买墨镜时冲，不必为了折扣硬买。',
+          ko: '젠틀몬스터'
+        },
+        {
+          id: 'daiso-bundle',
+          tier: 'local',
+          channels: ['local'],
+          channelLabel: '顺路本地店 · Daiso 莲洞店',
+          name: 'Daiso VT 微针体验装 + 凡士林面膜',
+          spec: 'VT 微针 100/300 6条装（¥15）+ 凡士林面膜（¥5/片）',
+          priceDisplay: '¥15 + ¥5/片',
+          priceSub: '₩3,000 + ₩1,000',
+          estRmb: 25,
+          compare: '国内代购 ¥12–35 / 份',
+          saveBadge: '低成本试耐受',
+          saveType: 'save',
+          note: '先花 ¥15 试微针刺痛耐受，面膜晚上酒店直接敷完，完全不占回程行李。',
+          ko: '다이소 VT 리들샷 / 바세린 마스크팩'
+        },
+        {
+          id: 'osulloc-innisfree',
+          tier: 'local',
+          channels: ['local'],
+          channelLabel: '顺路本地店 · 安德面同园区',
+          name: 'Osulloc 抹茶抹酱 + Innisfree Jeju House 手工皂',
+          spec: '绿茶牛奶抹酱 + 济州限定成品手工皂',
+          priceDisplay: '约 ¥150',
+          priceSub: '抹酱 + 成品皂',
+          estRmb: 150,
+          compare: '济州线下限定',
+          saveBadge: '同园区顺路',
+          saveType: 'save',
+          note: '两家紧挨同一园区。抹酱茶味醇厚不齁甜；手工皂直接买成品，别选需风干 7 天的 DIY。',
+          ko: '오설록 녹차 밀크 스프레드 / 이니스프리 제주하우스 비누'
+        },
+        {
+          id: 'abcmart-shoes',
+          tier: 'local',
+          channels: ['local'],
+          channelLabel: '顺路本地店 · 七星路步行街',
+          name: '七星路 ABC-Mart 德训鞋 / New Balance',
+          spec: 'Adidas 德训鞋 / NB 韩国配色（满 ₩15,000 即时退税）',
+          priceDisplay: '约 ¥650',
+          priceSub: '按实试款式计',
+          estRmb: 650,
+          compare: '国内 / 新加坡专柜贵 10%–20%',
+          saveBadge: '叠退税省 ¥150–350',
+          saveType: 'save',
+          note: '七星路店比莲洞大、码数更全；顺路也可逛 Carhartt WIP / Kodak / thisisneverthat。',
+          ko: 'ABC마트 칠성로'
+        },
+        {
+          id: 'paris-baguette',
+          tier: 'local',
+          channels: ['local'],
+          channelLabel: '顺路本地店 · 济州机场',
+          name: 'Paris Baguette 济州心形花生夹心饼干',
+          spec: 'Jeju Maeum Sand · 离境前过安检后买',
+          priceDisplay: '约 ¥80',
+          priceSub: '手提上机送人',
+          estRmb: 80,
+          compare: '济州机场限定',
+          saveBadge: '送人零差评',
+          saveType: 'save',
+          note: '牛岛花生焦糖夹心酥脆不腻，保质期较短，离境当天在机场顺手带一盒。',
+          ko: '파리바게뜨 제주 마음샌드'
+        }
+      ];
+
+      var state = {
+        channel: 'all',
+        checked: loadChecked()
+      };
+
+      var toastTimer = null;
+      var lastResetSnapshot = null;
+
+      function loadChecked() {
+        try {
+          var raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return {};
+          var parsed = JSON.parse(raw);
+          return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (e) {
+          return {};
+        }
+      }
+
+      function saveChecked() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.checked));
+        } catch (e) {}
+      }
+
+      function formatRmb(num) {
+        return '¥' + Math.round(num).toLocaleString('en-US');
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function matchesChannel(item, channel) {
+        if (channel === 'all') return true;
+        return item.channels.indexOf(channel) !== -1;
+      }
+
+      function showToast(text, withUndo) {
+        var el = document.getElementById('toast');
+        if (toastTimer) clearTimeout(toastTimer);
+        if (withUndo) {
+          el.innerHTML = '<span>' + escapeHtml(text) + '</span><button type="button" class="toast-undo" id="btn-toast-undo">撤销</button>';
+          var undoBtn = document.getElementById('btn-toast-undo');
+          if (undoBtn) {
+            undoBtn.addEventListener('click', function () {
+              if (lastResetSnapshot) {
+                state.checked = lastResetSnapshot;
+                lastResetSnapshot = null;
+                saveChecked();
+                render();
+                el.classList.remove('show');
+              }
+            });
+          }
+        } else {
+          el.textContent = text;
+        }
+        el.classList.add('show');
+        toastTimer = setTimeout(function () {
+          el.classList.remove('show');
+        }, withUndo ? 4000 : 1800);
+      }
+
+      function copyText(text, btn) {
+        var done = function () {
+          if (btn) {
+            btn.classList.add('copied');
+            var act = btn.querySelector('.ko-action');
+            if (act) act.textContent = '已复制';
+            setTimeout(function () {
+              btn.classList.remove('copied');
+              if (act) act.textContent = '复制';
+            }, 1400);
+          }
+          showToast('已复制：' + text, false);
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(function () {
+            fallbackCopy(text, done);
+          });
+        } else {
+          fallbackCopy(text, done);
+        }
+      }
+
+      function fallbackCopy(text, cb) {
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          cb();
+        } catch (e) {
+          showToast('复制失败，请长按韩文名手动复制', false);
+        }
+      }
+
+      function updateCounts() {
+        var counts = { all: ITEMS.length, dfs: 0, oy: 0, local: 0 };
+        ITEMS.forEach(function (item) {
+          if (item.channels.indexOf('dfs') !== -1) counts.dfs++;
+          if (item.channels.indexOf('oy') !== -1) counts.oy++;
+          if (item.channels.indexOf('local') !== -1) counts.local++;
+        });
+        Object.keys(counts).forEach(function (k) {
+          var node = document.querySelector('[data-count="' + k + '"]');
+          if (node) node.textContent = counts[k];
+        });
+      }
+
+      function updateSummary() {
+        var boughtCount = 0;
+        var boughtEst = 0;
+        var totalEst = 0;
+
+        ITEMS.forEach(function (item) {
+          totalEst += item.estRmb;
+          if (state.checked[item.id]) {
+            boughtCount++;
+            boughtEst += item.estRmb;
+          }
+        });
+
+        document.getElementById('bought-count').textContent = boughtCount;
+        document.getElementById('total-count').textContent = ITEMS.length;
+        document.getElementById('bought-est').textContent = formatRmb(boughtEst);
+        document.getElementById('total-est').textContent = '清单总计 ' + formatRmb(totalEst);
+
+        var pct = ITEMS.length ? Math.round((boughtCount / ITEMS.length) * 100) : 0;
+        document.getElementById('progress-fill').style.width = pct + '%';
+
+        var resetBtn = document.getElementById('btn-reset');
+        resetBtn.disabled = boughtCount === 0;
+      }
+
+      function renderCard(item) {
+        var isBought = !!state.checked[item.id];
+        var saveClass = item.saveType === 'warn' ? 'tag-warn' : 'tag-save';
+        return (
+          '<article class="item-card' + (isBought ? ' bought' : '') + '" data-id="' + item.id + '">' +
+            '<button class="check-btn" type="button" data-toggle="' + item.id + '" aria-pressed="' + (isBought ? 'true' : 'false') + '" aria-label="' + (isBought ? '取消已买：' : '标记已买：') + escapeHtml(item.name) + '">' +
+              '<span class="check-box">' +
+                '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>' +
+              '</span>' +
+            '</button>' +
+            '<div class="item-main">' +
+              '<div class="item-top">' +
+                '<div class="item-title-block">' +
+                  '<h3 class="item-name">' + escapeHtml(item.name) + '</h3>' +
+                  '<div class="item-spec">' + escapeHtml(item.spec) + '</div>' +
+                '</div>' +
+                '<div class="item-price-col">' +
+                  '<div class="price-kr">' + escapeHtml(item.priceDisplay) + '</div>' +
+                  '<div class="price-unit">' + escapeHtml(item.priceSub) + '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="meta-row">' +
+                '<span class="tag tag-channel">' + escapeHtml(item.channelLabel) + '</span>' +
+                '<span class="tag ' + saveClass + '">' + escapeHtml(item.saveBadge) + '</span>' +
+              '</div>' +
+              '<div class="compare-line">对比：' + escapeHtml(item.compare) + '</div>' +
+              '<p class="item-note">' + escapeHtml(item.note) + '</p>' +
+              '<button class="ko-copy-btn" type="button" data-copy="' + escapeHtml(item.ko) + '" aria-label="复制韩文名 ' + escapeHtml(item.ko) + '">' +
+                '<span class="ko-text" lang="ko">' + escapeHtml(item.ko) + '</span>' +
+                '<span class="ko-action">复制</span>' +
+              '</button>' +
+            '</div>' +
+          '</article>'
+        );
+      }
+
+      function render() {
+        var root = document.getElementById('sections-root');
+        var html = '';
+
+        TIERS.forEach(function (tier) {
+          var tierItems = ITEMS.filter(function (item) {
+            return item.tier === tier.id && matchesChannel(item, state.channel);
+          });
+          if (!tierItems.length) return;
+
+          html +=
+            '<section class="tier-section" aria-label="' + escapeHtml(tier.title) + '">' +
+              '<div class="tier-header">' +
+                '<div class="tier-title-wrap">' +
+                  '<span class="tier-dot ' + tier.dotClass + '" aria-hidden="true"></span>' +
+                  '<h2 class="tier-title">' + escapeHtml(tier.title) + '</h2>' +
+                '</div>' +
+                '<span class="tier-sub">' + escapeHtml(tier.sub) + '</span>' +
+              '</div>' +
+              '<div class="items-list">' +
+                tierItems.map(renderCard).join('') +
+              '</div>' +
+            '</section>';
+        });
+
+        root.innerHTML = html || '<div class="empty-state">当前渠道暂无清单项</div>';
+        updateSummary();
+      }
+
+      // Filter tabs
+      document.querySelectorAll('.filter-tab').forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var ch = tab.getAttribute('data-channel');
+          if (!ch || ch === state.channel) return;
+          state.channel = ch;
+          document.querySelectorAll('.filter-tab').forEach(function (t) {
+            var active = t.getAttribute('data-channel') === ch;
+            t.classList.toggle('active', active);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+          render();
+        });
+      });
+
+      // Delegated clicks for check & copy
+      document.getElementById('sections-root').addEventListener('click', function (ev) {
+        var copyBtn = ev.target.closest('[data-copy]');
+        if (copyBtn) {
+          copyText(copyBtn.getAttribute('data-copy'), copyBtn);
+          return;
+        }
+        var toggleBtn = ev.target.closest('[data-toggle]');
+        if (toggleBtn) {
+          var id = toggleBtn.getAttribute('data-toggle');
+          if (state.checked[id]) {
+            delete state.checked[id];
+          } else {
+            state.checked[id] = true;
+          }
+          saveChecked();
+          render();
+        }
+      });
+
+      // Reset checked with undo toast
+      document.getElementById('btn-reset').addEventListener('click', function () {
+        if (!Object.keys(state.checked).length) return;
+        lastResetSnapshot = Object.assign({}, state.checked);
+        state.checked = {};
+        saveChecked();
+        render();
+        showToast('已清空所有已购勾选', true);
+      });
+
+      updateCounts();
+      render();
+    })();
+  </script>
+</body>
+</html>

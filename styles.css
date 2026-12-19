@@ -1153,6 +1153,34 @@ a {
   gap: 8px;
 }
 
+.map-tools-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-shopping-pill {
+  height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-m);
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--basalt);
+  font-size: 13.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow: var(--sh-float);
+  white-space: nowrap;
+  transition: transform var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+}
+
+.map-shopping-pill:active {
+  transform: scale(0.98);
+  background: var(--paper);
+}
+
 .map-tools-btn {
   appearance: none;
   width: 44px;
@@ -2169,7 +2197,7 @@ a {
   }
 
   :root[data-sheet="expanded"] .map-locate-fab,
-  :root[data-sheet="expanded"] .map-tools-btn {
+  :root[data-sheet="expanded"] .map-tools-bar {
     opacity: 0;
     pointer-events: none;
   }
