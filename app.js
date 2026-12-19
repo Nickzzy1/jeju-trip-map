@@ -101,7 +101,7 @@
 
   function plateOf(leg) {
     if (leg.mode && leg.mode.startsWith('bus')) {
-      const m = leg.transit && leg.transit.lineBadge ? leg.transit.lineBadge.match(/(\d{3})\s*路/) : null;
+      const m = leg.transit && leg.transit.lineBadge ? leg.transit.lineBadge.match(/(\d{3,4}(?:-\d+)?)\s*(?:路|雪花)/) : null;
       return (m && m[1]) || '公交';
     }
     return { walk: '步行', ferry: '轮渡', taxi: '打车' }[leg.mode] || '出行';
@@ -1052,52 +1052,69 @@
       ],
       'd3-leg7': [{ k: 'stay', label: '西归浦黑猪肉晚餐', gap: 15, dur: 100 }]
     },
+    day4: {
+      'd4-leg1': [{
+        k: 'ride', label: '1100-1', buf: 0, lead: 40, p: '1100-1',
+        deps: [
+          { t: '08:40', a: '09:45', p: '1100-1' },
+          { t: '10:00', a: '11:05', p: '1100-1' },
+          { t: '11:39', a: '12:44', p: '1100-1' }
+        ],
+        warnAfter: { t: '10:00', msg: '11:39 班次 12:44 到御里牧（已过 12:00 威势岳截门）：直接走保底「御乘生岳（어승생악，16:00 截门）+ 1100 高地」，14:50 御里牧坐 1100-1 回西归浦（15:59 到）！' },
+        noneMsg: '11:39 为西归浦出发末班 1100-1：已过汉拿山入山窗口，改去山房山碳酸温泉或西归浦市区休整'
+      }],
+      'd4-leg2': [{
+        k: 'stay', label: '御里牧→威势岳', gap: 10, dur: 170, min: 130,
+        lastEntry: { t: '12:00', msg: '已过 12:00 御里牧入山截门：改走保底「御乘生岳（1.3km/30 分，16:00 截门）+ 1100 高地」，14:50 从御里牧坐 1100-1 回西归浦（15:59 到）！' }
+      }],
+      'd4-leg3': [{
+        k: 'stay', label: '灵室下山+2.4km公路', gap: 0, dur: 120, min: 95, snap: true,
+        lastEntry: { t: '15:00', msg: '已超 15:00 威势岳强制下撤时间！立刻下撤，赶 17:09 末班 1100-1 直达西归浦' }
+      }],
+      'd4-leg4': [{
+        k: 'ride', label: '영실지소 返程', buf: 10, p: '240', taxi: 35,
+        deps: [
+          { t: '16:16', a: '17:20', p: '240' },
+          { t: '17:09', a: '17:59', p: '1100-1' }
+        ],
+        noneMsg: '17:09 末班 1100-1 也已错过：立即叫出租车（Kakao T）回西归浦（约 35 分钟）'
+      }],
+      'd4-leg5': [{ k: 'stay', label: '안거리밖거리 晚餐', notBefore: '18:00', dur: 120 }]
+    },
     day5: {
-      'd5-leg1': [{ k: 'stay', label: '办公', dur: 300 }],
-      'd5-leg2': [{
-        k: 'stay', label: '上山+湿地', gap: 35, dur: 110, min: 70, snap: true, alt: true,
-        lastEntry: { t: '14:15', msg: '14:15 还没坐上上山出租车：赶 16:08 南行末班 240 已很勉强，建议点「封路→备选」改走正房瀑布 + 独立岩' }
-      }],
-      'd5-leg3': [{
-        k: 'ride', label: '南行末班 240', buf: 13, lead: 8, p: '240',
-        deps: [{ t: '16:08', a: '16:41' }],
-        noneMsg: '南行末班 240（16:08–16:11）已赶不上，不可顺延！改坐约 17:35 北行末班 240 到 신제주로터리 换 801（18:34 / 19:39）回西归浦，或直接叫车下山'
-      }],
-      'd5-leg4': [
+      'd5-leg1': [
+        { k: 'stay', label: '午餐+到站', dur: 30 },
         {
-          k: 'ride', label: '中文换 202', buf: 10, lead: 19, ride: 27, p: '202',
-          deps: [{ t: '17:09', a: '17:36' }, { t: '17:32' }],
-          taxi: 20,
-          noneMsg: '17:32 之后的 202 未核实：中文打车回西归浦约 20 分钟'
+          k: 'ride', label: '202 去温泉', buf: 5, ride: 40, p: '202', taxi: 35,
+          deps: [{ t: '14:05', a: '14:45', p: '202' }, { t: '14:45', a: '15:25', p: '202' }],
+          every: { step: 40, until: '17:00' },
+          noneMsg: '以站牌 / Naver Map 实时 202 为准，或直接打车去山房山碳酸温泉（约 35 分钟）'
+        }
+      ],
+      'd5-leg2': [{ k: 'stay', label: '碳酸温泉', gap: 0, dur: 210, min: 120, snap: true }],
+      'd5-leg3': [
+        {
+          k: 'ride', label: '202 回西归浦', buf: 5, ride: 40, p: '202', taxi: 35,
+          deps: [{ t: '18:20', a: '19:00', p: '202' }, { t: '19:00', a: '19:40', p: '202' }],
+          every: { step: 40, until: '21:00' },
+          noneMsg: '21:00 后 202 班次稀少：直接打车回西归浦（约 35 分钟），注意 22:00 前确认前台早退房'
         },
-        { k: 'stay', label: '晚餐', notBefore: '18:00', dur: 120 }
+        { k: 'stay', label: '晚餐', dur: 60 }
       ]
     },
     day6: {
-      'd6-leg1': [{ k: 'stay', label: '早餐+步行到站', dur: 60 }],
+      'd6-leg1': [{ k: 'stay', label: '早餐+步行到站', dur: 35 }],
       'd6-leg2': [{
         k: 'ride', label: '600 去机场', buf: 10, p: '600', taxi: 70,
         deps: [{ t: '07:25', a: '09:07' }, { t: '08:15', a: '09:57' }],
-        arrWarn: { t: '09:30', msg: '危险：离 12:00 起飞约 2 小时，值机 + 安检 + 인도장 取货排队可能来不及，能打车就打车！' },
-        noneMsg: '08:15 的 600 也赶不上：立即叫车（Kakao T）直奔济州机场（约 70 分钟）'
+        arrWarn: { t: '10:30', msg: '注意：距 12:30 起飞不足 2 小时，下车后抓紧办托运、安检与 인도장 提货！' },
+        noneMsg: '08:15 的 600 也赶不上：立即叫车（Kakao T）直奔济州机场（约 70 分钟，~45,000 KRW）'
       }]
     }
   };
 
-  // Day 5 road-closure variant: legs swapped in/out and their segments
-  const LIVE_ALT = {
-    day5: {
-      skip: ['d5-leg2', 'd5-leg3'],
-      promote: 'd5-backup',
-      segs: {
-        'd5-backup': [{ k: 'stay', label: '备选游览', gap: 35, dur: 150 }],
-        'd5-leg4': [{ k: 'stay', label: '休整+晚餐', notBefore: '18:00', dur: 120 }]
-      },
-      legs: {
-        'd5-leg4': { dur: '晚餐（封路备选无需坐 202）', fare: '无需公交', plate: '晚餐', note: '封路备选：16:35 打车回酒店休整，18:00 照常去 송정식당' }
-      }
-    }
-  };
+  // Optional per-day alternate route map (currently none active)
+  const LIVE_ALT = {};
 
   const LIVE_STORAGE_KEY = 'jeju_live_log_v1';
 
