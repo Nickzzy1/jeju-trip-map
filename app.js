@@ -924,8 +924,23 @@
     '중문환승정류장(중문우체국)': 'Jungmun Transfer Stop (Post Office)',
     '서귀포등기소': 'Seogwipo Registry Office',
     '정방폭포': 'Jeongbang Waterfall',
+    '서복전시관': 'Seobok Exhibition Hall',
+    '제주국제컨벤션센터': 'ICC Jeju',
+    '주상절리대': 'Jusangjeolli Cliff',
+    '중문색달해수욕장 입구': 'Jungmun Saekdal Beach Entrance',
+    '중문색달해수욕장': 'Jungmun Saekdal Beach',
+    '더클리프': 'The Cliff Jeju',
+    '중앙로터리': 'Seogwipo Jungang Rotary',
+    '솔동산입구': 'Soldongsan Entrance',
+    '천짓골': 'Cheonjitgol (Dombe Gogi)',
+    '네거리식당': 'Negeori Sikdang',
     '외돌개': 'Oedolgae Rock',
     '샛기정공원[북]': 'Saetgijeong Park [North]',
+    '솔동산고기국수 → 정방폭포': 'Soldongsan Noodles → Jeongbang Waterfall',
+    '제주국제컨벤션센터(ICC) · 공항 방면': 'To ICC Jeju / Airport',
+    '중문색달해수욕장 입구 방면': 'To Jungmun Saekdal Beach Entrance',
+    '중앙로터리 · 솔동산입구 방면': 'To Jungang Rotary / Soldongsan Entrance',
+    '천짓골 (돔베고기) → 호텔연': 'Cheonjitgol Dinner → Hotel Yeon',
     '제주시 연동 방면': 'To Yeon-dong (Jeju City)',
     '도두·이호 해안도로 방면': 'To Dodu / Iho Coast',
     '도두해수파크 방면': 'To Dodu Haesupark',
@@ -1095,23 +1110,42 @@
     },
     day5: {
       'd5-leg1': [
-        { k: 'stay', label: '午餐+到站', dur: 30 },
+        { k: 'stay', label: '汤面+正房瀑布', dur: 71, min: 45, snap: true }
+      ],
+      'd5-leg2': [
         {
-          k: 'ride', label: '202 去温泉', buf: 5, ride: 40, p: '202', taxi: 35,
-          deps: [{ t: '14:05', a: '14:45', p: '202' }, { t: '14:45', a: '15:25', p: '202' }],
-          every: { step: 40, until: '17:00' },
-          noneMsg: '以站牌 / Naver Map 实时 202 为准，或直接打车去山房山碳酸温泉（约 35 分钟）'
+          k: 'ride', label: '600 去 ICC', buf: 5, ride: 32, p: '600', taxi: 25,
+          deps: [
+            { t: '14:50', a: '15:22', p: '600' },
+            { t: '15:39', a: '16:12', p: '600' }
+          ],
+          warnAfter: { t: '14:50', msg: '改坐 ~15:39 600 路（16:12 到 ICC）：柱状节理带 17:10 关门，逛约 30 分钟后去中文海滩仍赶得上 17:27 日落！' },
+          noneMsg: '15:39 之后的 600 路未核实：查 Naver 实时 600 / 520 路，或打车直达 ICC（约 25 分钟）'
+        },
+        {
+          k: 'stay', label: '柱状节理带', gap: 0, dur: 48, min: 30, snap: true,
+          lastEntry: { t: '16:40', msg: '柱状节理带 17:10 关门，时间已紧：直接前往中文色达海滩 / The Cliff 看 17:27 日落！' }
         }
       ],
-      'd5-leg2': [{ k: 'stay', label: '碳酸温泉', gap: 0, dur: 210, min: 120, snap: true }],
       'd5-leg3': [
         {
-          k: 'ride', label: '202 回西归浦', buf: 5, ride: 40, p: '202', taxi: 35,
-          deps: [{ t: '18:20', a: '19:00', p: '202' }, { t: '19:00', a: '19:40', p: '202' }],
-          every: { step: 40, until: '21:00' },
-          noneMsg: '21:00 后 202 班次稀少：直接打车回西归浦（约 35 分钟），注意 22:00 前确认前台早退房'
+          k: 'ride', label: '520 去海滩', buf: 5, ride: 15, p: '520', taxi: 8,
+          deps: [{ t: '16:20', a: '16:35', p: '520' }],
+          every: { step: 30, until: '17:20' },
+          noneMsg: '错过 16:20 520 路可直接步行 1.9km（26 分）或短途打车 5 分去中文海滩 / The Cliff 看 17:27 日落'
         },
-        { k: 'stay', label: '晚餐', dur: 60 }
+        { k: 'stay', label: '中文海滩日落', gap: 0, dur: 60, min: 35, snap: true }
+      ],
+      'd5-leg4': [
+        {
+          k: 'ride', label: '520 回西归浦', buf: 5, ride: 51, p: '520', taxi: 25,
+          deps: [{ t: '18:02', a: '18:53', p: '520' }],
+          every: { step: 35, until: '20:30' },
+          noneMsg: '20:30 后 520 班次稀少：直接打车回西归浦（约 25 分钟），注意 22:00 前找 Hotel Yeon 前台确认早退房'
+        }
+      ],
+      'd5-leg5': [
+        { k: 'stay', label: '천짓골晚餐+确认退房', gap: 7, dur: 105 }
       ]
     },
     day6: {
